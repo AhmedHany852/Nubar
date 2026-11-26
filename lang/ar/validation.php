@@ -1,0 +1,57 @@
+<?php
+
+return [
+    'accepted'  => 'يجب قبول :attribute.',
+    'array'     => 'الحقل :attribute لازم يكون قائمة.',
+    'confirmed' => 'تأكيد :attribute مش مطابق.',
+    'email'     => 'الحقل :attribute لازم يكون إيميل صحيح.',
+    'exists'    => 'القيمة المختارة في :attribute غير صحيحة.',
+    'extensions' => 'نوع الملف في :attribute مش مسموح.',
+    'file'      => 'الحقل :attribute لازم يكون ملف.',
+    'image'     => 'الحقل :attribute لازم يكون صورة.',
+    'in'        => 'القيمة المختارة في :attribute غير صحيحة.',
+    'integer'   => 'الحقل :attribute لازم يكون رقم صحيح.',
+    'mimes'     => 'نوع الملف في :attribute لازم يكون: :values.',
+    'regex'     => 'صيغة :attribute غير صحيحة.',
+    'required'  => 'الحقل :attribute مطلوب.',
+    'string'    => 'الحقل :attribute لازم يكون نص.',
+    'unique'    => ':attribute مستخدم قبل كده.',
+
+    'max' => [
+        'array'   => 'الحقل :attribute مينفعش يزيد عن :max عنصر.',
+        'file'    => 'حجم :attribute مينفعش يزيد عن :max كيلوبايت.',
+        'numeric' => 'الحقل :attribute مينفعش يزيد عن :max.',
+        'string'  => 'الحقل :attribute مينفعش يزيد عن :max حرف.',
+    ],
+    'min' => [
+        'array'   => 'الحقل :attribute لازم يحتوي على :min عنصر على الأقل.',
+        'file'    => 'حجم :attribute لازم يكون :min كيلوبايت على الأقل.',
+        'numeric' => 'الحقل :attribute لازم يكون :min على الأقل.',
+        'string'  => 'الحقل :attribute لازم يكون :min أحرف على الأقل.',
+    ],
+
+    'custom' => [],
+
+    'attributes' => [
+        'name'                  => 'الاسم',
+        'new_name'              => 'الاسم الجديد',
+        'email'                 => 'الإيميل',
+        'password'              => 'كلمة السر',
+        'password_confirmation' => 'تأكيد كلمة السر',
+        'current_password'      => 'كلمة السر الحالية',
+        'role'                  => 'الدور',
+        'groups'                => 'المجموعات',
+        'users'                 => 'الأعضاء',
+        'description'           => 'الوصف',
+        'files'                 => 'الملفات',
+        'image'                 => 'الصورة',
+        'folder_id'             => 'الفولدر',
+        'parent_id'             => 'الفولدر الأب',
+        'icon_id'               => 'الأيقونة',
+        'grantee'               => 'المستخدم/المجموعة',
+        'level'                 => 'المستوى',
+        'app_name'              => 'اسم النظام',
+        'max_upload_mb'         => 'أقصى حجم',
+        'allowed_extensions'    => 'الامتدادات المسموحة',
+    ],
+];
