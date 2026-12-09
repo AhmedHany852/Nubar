@@ -15,7 +15,7 @@ class FolderPolicy
         return $this->access->folderLevel($user, $folder) >= AccessService::VIEW;
     }
 
-    /** رفع / فولدر جديد جواه / أيقونة / إعادة تسمية / نقل */
+    /** Upload, create subfolder, icon, rename, move */
     public function update(User $user, Folder $folder): bool
     {
         return $this->access->folderLevel($user, $folder) >= AccessService::EDIT;

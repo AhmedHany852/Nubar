@@ -15,14 +15,17 @@ class DashboardController extends Controller
     public function index()
     {
         $stats = [
-            'users'        => User::count(),
-            'active_users' => User::where('is_active', true)->count(),
-            'admins'       => User::whereIn('role', [User::ROLE_ADMIN, User::ROLE_SUPER])->count(),
-            'groups'       => Group::count(),
-            'folders'      => Folder::count(),
-            'files'        => StoredFile::count(),
-            'storage'      => StoredFile::humanSize((int) StoredFile::sum('size')),
-            'trashed'      => StoredFile::onlyTrashed()->count() + Folder::onlyTrashed()->count(),
+            'users'          => User::count(),
+            'active_users'   => User::where('is_active', true)->count(),
+            'admins'         => User::whereIn('role', [User::ROLE_ADMIN, User::ROLE_SUPER])->count(),
+            'treasury_users' => User::where('can_access_treasury', true)->count(),
+            'home_users'     => User::hasHomeColumn() ? User::where('can_access_home', true)->count() : 0,
+            'hr_users'       => User::hasHrColumn() ? User::where('can_access_hr', true)->count() : 0,
+            'groups'         => Group::count(),
+            'folders'        => Folder::count(),
+            'files'          => StoredFile::count(),
+            'storage'        => StoredFile::humanSize((int) StoredFile::sum('size')),
+            'trashed'        => StoredFile::onlyTrashed()->count() + Folder::onlyTrashed()->count(),
         ];
 
         $topUploaders = User::withCount('uploads')

@@ -13,20 +13,21 @@ class IconController extends Controller
         abort_unless($request->user()->isAdmin(), 403);
 
         $data = $request->validate([
-            'name'  => 'required|string|max:100',
-            // بدون SVG عمداً: ممكن يحتوي سكربتات
-            'image' => 'required|image|mimes:png,jpg,jpeg,webp|max:512',
+            'name'    => 'required|string|max:100',
+            'name_en' => 'nullable|string|max:100',
+            'image'   => 'required|file|mimes:png,jpg,jpeg,webp,gif|max:512',
         ]);
 
+        $path = $request->file('image')->store('icons', 'public');
         $icon = Icon::create([
-            'name'       => $data['name'],
-            'image_path' => $request->file('image')->store('icons', 'public'),
+            'name'       => trim($data['name']),
+            'name_en'    => filled($data['name_en'] ?? null) ? trim($data['name_en']) : null,
+            'image_path' => $path,
             'is_custom'  => true,
             'created_by' => auth()->id(),
         ]);
 
         ActivityLog::record('icon_created', $icon);
-
-        return back()->with('success', 'تم رفع الأيقونة');
+        return back()->with('success', __('تم رفع الأيقونة'));
     }
 }

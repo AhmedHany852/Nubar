@@ -1,0 +1,468 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\TreasuryLine;
+use App\Models\TreasuryOption;
+use Illuminate\Support\Collection;
+use ZipArchive;
+
+/**
+ * Pure-PHP OOXML (.xlsx) and CSV importer/exporter for treasury daily ledger rows.
+ */
+class TreasuryExcelService
+{
+    public const COLUMN_KEYS = [
+        'entry_date',
+        'sector',
+        'management',
+        'department',
+        'responsible_name',
+        'executor_name',
+        'receiver_name',
+        'document_number',
+        'incoming_amount',
+        'outgoing_amount',
+        'nubar_party',
+        'client_party',
+        'account_name',
+        'payment_method',
+        'notes',
+    ];
+
+    public function headers(): array
+    {
+        return [
+            'entry_date'       => __('التاريخ'),
+            'sector'           => __('القطاع'),
+            'management'       => __('الإدارة'),
+            'department'       => __('القسم'),
+            'responsible_name' => __('اسم المسؤول'),
+            'executor_name'    => __('اسم المنفذ'),
+            'receiver_name'    => __('اسم المستقبل'),
+            'document_number'  => __('بيان / رقم المستند'),
+            'incoming_amount'  => __('الوارد'),
+            'outgoing_amount'  => __('المنصرف'),
+            'nubar_party'      => __('جهة صرف/استلام نوبار'),
+            'client_party'     => __('جهة صرف/استلام العميل'),
+            'account_name'     => __('اسم الحساب'),
+            'payment_method'   => __('طريقة الدفع'),
+            'notes'            => __('ملاحظات'),
+        ];
+    }
+
+    public function exportLines(Collection $lines, string $outputPath): void
+    {
+        $headers = array_values($this->headers());
+        $rows = [$headers];
+
+        foreach ($lines as $line) {
+            /** @var TreasuryLine $line */
+            $rows[] = [
+                $line->entry_date?->format('Y-m-d') ?? '',
+                $line->sector,
+                $line->management,
+                $line->department,
+                $line->responsible_name,
+                $line->executor_name,
+                $line->receiver_name,
+                $line->document_number ?? '',
+                (float) $line->incoming_amount,
+                (float) $line->outgoing_amount,
+                $line->nubar_party_label,
+                $line->client_party_label,
+                $line->account_name_label,
+                $line->payment_method_label,
+                $line->notes ?? '',
+            ];
+        }
+
+        $this->writeXlsx($outputPath, [
+            ['name' => 'Treasury Ledger', 'rows' => $rows, 'numeric_cols' => [8, 9]],
+        ]);
+    }
+
+    public function exportTemplate(string $outputPath): void
+    {
+        $headers = array_values($this->headers());
+        $options = TreasuryOption::active()->orderBy('category')->orderBy('sort_order')->get()->groupBy('category');
+
+        $sampleNubar = $options->get('nubar_party')?->first()?->label ?? 'خزينة المقر الرئيسي';
+        $sampleClient = $options->get('client_party')?->first()?->label ?? 'عميل نقدي';
+        $sampleAccount = $options->get('account_name')?->first()?->label ?? 'الصندوق الرئيسي';
+        $sampleMethod = $options->get('payment_method')?->first()?->label ?? 'نقدي';
+
+        $ledgerRows = [
+            $headers,
+            [
+                now()->format('Y-m-d'),
+                'العمليات',
+                'الإدارة المالية',
+                'الخزينة',
+                'أحمد محمد',
+                'كريم علي',
+                'محمود حسن',
+                'DOC-1001',
+                15000,
+                0,
+                $sampleNubar,
+                $sampleClient,
+                $sampleAccount,
+                $sampleMethod,
+                'عينة جاهزة للتعديل',
+            ],
+        ];
+
+        $refRows = [[__('التصنيف'), __('القيم النشطة المتاحة')]];
+        foreach (TreasuryOption::REQUIRED_LIST_CATEGORIES as $cat) {
+            $catTitle = __(TreasuryOption::CATEGORIES[$cat] ?? $cat);
+            $items = $options->get($cat, collect());
+            if ($items->isEmpty()) {
+                $refRows[] = [$catTitle, __('لا توجد قيم مضافة بعد — أضفها من إعدادات الخزنة')];
+            } else {
+                foreach ($items as $opt) {
+                    $refRows[] = [$catTitle, $opt->label];
+                }
+            }
+        }
+
+        $this->writeXlsx($outputPath, [
+            ['name' => 'Template', 'rows' => $ledgerRows, 'numeric_cols' => [8, 9]],
+            ['name' => 'Valid Options', 'rows' => $refRows, 'numeric_cols' => []],
+        ]);
+    }
+
+    /**
+     * Parse an uploaded .xlsx or .csv file into normalized associative row arrays.
+     */
+    public function parseUploadedFile(string $path, string $extension): array
+    {
+        $rawRows = strtolower($extension) === 'csv'
+            ? $this->readCsv($path)
+            : $this->readXlsx($path);
+
+        if (count($rawRows) < 2) {
+            return [];
+        }
+
+        $headerRow = array_map(fn ($h) => $this->mapHeader((string) $h), $rawRows[0]);
+        $parsed = [];
+
+        foreach (array_slice($rawRows, 1) as $idx => $row) {
+            $assoc = [];
+            $hasAnyValue = false;
+            foreach ($headerRow as $colIdx => $key) {
+                if ($key === null) {
+                    continue;
+                }
+                $val = trim((string) ($row[$colIdx] ?? ''));
+                if ($val !== '') {
+                    $hasAnyValue = true;
+                }
+                $assoc[$key] = $val;
+            }
+            if ($hasAnyValue) {
+                $parsed[] = ['row_number' => $idx + 2, 'data' => $assoc];
+            }
+        }
+
+        return $parsed;
+    }
+
+    private function mapHeader(string $header): ?string
+    {
+        $h = mb_strtolower(trim($header), 'UTF-8');
+        $h = str_replace(['أ', 'إ', 'آ', 'ة', 'ى'], ['ا', 'ا', 'ا', 'ه', 'ي'], $h);
+
+        $aliases = [
+            'entry_date'       => ['entry_date', 'date', 'التاريخ', 'تاريخ'],
+            'sector'           => ['sector', 'القطاع', 'قطاع'],
+            'management'       => ['management', 'الاداره', 'اداره'],
+            'department'       => ['department', 'القسم', 'قسم'],
+            'responsible_name' => ['responsible_name', 'responsible', 'اسم المسئول', 'اسم المسؤول', 'المسؤول'],
+            'executor_name'    => ['executor_name', 'executor', 'اسم المنفذ', 'المنفذ'],
+            'receiver_name'    => ['receiver_name', 'receiver', 'اسم المستقبل', 'المستقبل'],
+            'document_number'  => ['document_number', 'document', 'بيان / رقم المستند', 'رقم المستند', 'المستند'],
+            'incoming_amount'  => ['incoming_amount', 'incoming', 'الوارد', 'وارد'],
+            'outgoing_amount'  => ['outgoing_amount', 'outgoing', 'المنصرف', 'منصرف'],
+            'nubar_party'      => ['nubar_party', 'جهه صرف/استلام نوبار', 'جهه نوبار'],
+            'client_party'     => ['client_party', 'جهه صرف/استلام العميل', 'جهه العميل'],
+            'account_name'     => ['account_name', 'account', 'اسم الحساب', 'الحساب'],
+            'payment_method'   => ['payment_method', 'طريقه الدفع'],
+            'notes'            => ['notes', 'ملاحظات'],
+        ];
+
+        foreach ($aliases as $key => $list) {
+            if (in_array($h, $list, true)) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    private function readCsv(string $path): array
+    {
+        $content = @file_get_contents($path);
+        if ($content === false) {
+            return [];
+        }
+        $content = preg_replace('/^\xEF\xBB\xBF/', '', $content);
+        if (!mb_check_encoding($content, 'UTF-8')) {
+            $content = mb_convert_encoding($content, 'UTF-8', 'Windows-1256, ISO-8859-1');
+        }
+
+        $lines = preg_split('/\R/u', $content) ?: [];
+        $rows = [];
+        $first = $lines[0] ?? '';
+        $delim = substr_count($first, ';') > substr_count($first, ',') ? ';' : ',';
+
+        foreach ($lines as $line) {
+            if (trim($line) === '') {
+                continue;
+            }
+            $rows[] = str_getcsv($line, $delim);
+        }
+
+        return $rows;
+    }
+
+    private function readXlsx(string $path): array
+    {
+        $zip = new ZipArchive();
+        if ($zip->open($path) !== true) {
+            throw new \RuntimeException(__('تعذر فتح ملف الإكسيل.'));
+        }
+
+        $shared = [];
+        $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
+        if ($sharedXml !== false) {
+            $sx = @simplexml_load_string($sharedXml);
+            if ($sx) {
+                foreach ($sx->si as $si) {
+                    if (isset($si->t)) {
+                        $shared[] = (string) $si->t;
+                    } else {
+                        $buf = '';
+                        foreach ($si->r as $r) {
+                            $buf .= (string) ($r->t ?? '');
+                        }
+                        $shared[] = $buf;
+                    }
+                }
+            }
+        }
+
+        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+
+        if ($sheetXml === false) {
+            return [];
+        }
+
+        $xml = @simplexml_load_string($sheetXml);
+        if (!$xml || !isset($xml->sheetData->row)) {
+            return [];
+        }
+
+        $rows = [];
+        foreach ($xml->sheetData->row as $row) {
+            $rowData = [];
+            foreach ($row->c as $cell) {
+                $ref = (string) $cell['r'];
+                $colIdx = $this->colRefToIndex($ref);
+                $type = (string) $cell['t'];
+                $val = '';
+                if ($type === 's') {
+                    $idx = (int) $cell->v;
+                    $val = $shared[$idx] ?? '';
+                } elseif ($type === 'inlineStr') {
+                    $val = (string) ($cell->is->t ?? '');
+                } else {
+                    $val = (string) ($cell->v ?? '');
+                }
+                $rowData[$colIdx] = $val;
+            }
+            if ($rowData) {
+                $maxCol = max(array_keys($rowData));
+                $normalized = [];
+                for ($i = 0; $i <= $maxCol; $i++) {
+                    $normalized[] = $rowData[$i] ?? '';
+                }
+                $rows[] = $normalized;
+            }
+        }
+
+        return $rows;
+    }
+
+    private function colRefToIndex(string $ref): int
+    {
+        $letters = preg_replace('/[^A-Z]/', '', strtoupper($ref));
+        $idx = 0;
+        for ($i = 0; $i < strlen($letters); $i++) {
+            $idx = $idx * 26 + (ord($letters[$i]) - 64);
+        }
+        return max(0, $idx - 1);
+    }
+
+    private function colIndexToLetter(int $index): string
+    {
+        $letter = '';
+        $n = $index + 1;
+        while ($n > 0) {
+            $rem = ($n - 1) % 26;
+            $letter = chr(65 + $rem) . $letter;
+            $n = intdiv($n - 1, 26);
+        }
+        return $letter;
+    }
+
+    private function writeXlsx(string $outputPath, array $sheets): void
+    {
+        $zip = new ZipArchive();
+        if ($zip->open($outputPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            throw new \RuntimeException('Failed to create XLSX file.');
+        }
+
+        $zip->addFromString('[Content_Types].xml', $this->contentTypesXml(count($sheets)));
+        $zip->addFromString('_rels/.rels', $this->rootRelsXml());
+        $zip->addFromString('xl/workbook.xml', $this->workbookXml($sheets));
+        $zip->addFromString('xl/_rels/workbook.xml.rels', $this->workbookRelsXml(count($sheets)));
+        $zip->addFromString('xl/styles.xml', $this->stylesXml());
+
+        foreach ($sheets as $idx => $sheet) {
+            $sheetNum = $idx + 1;
+            $zip->addFromString(
+                "xl/worksheets/sheet{$sheetNum}.xml",
+                $this->worksheetXml($sheet['rows'], $sheet['numeric_cols'] ?? [])
+            );
+        }
+
+        $zip->close();
+    }
+
+    private function xmlEscape(string $value): string
+    {
+        return htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+    }
+
+    private function contentTypesXml(int $sheetCount): string
+    {
+        $overrides = '';
+        for ($i = 1; $i <= $sheetCount; $i++) {
+            $overrides .= '<Override PartName="/xl/worksheets/sheet' . $i . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+        }
+
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            . '<Default Extension="xml" ContentType="application/xml"/>'
+            . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+            . $overrides
+            . '</Types>';
+    }
+
+    private function rootRelsXml(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+            . '</Relationships>';
+    }
+
+    private function workbookXml(array $sheets): string
+    {
+        $nodes = '';
+        foreach ($sheets as $idx => $sheet) {
+            $id = $idx + 1;
+            $name = $this->xmlEscape(mb_substr($sheet['name'], 0, 31));
+            $nodes .= "<sheet name=\"{$name}\" sheetId=\"{$id}\" r:id=\"rId{$id}\"/>";
+        }
+
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<sheets>' . $nodes . '</sheets>'
+            . '</workbook>';
+    }
+
+    private function workbookRelsXml(int $sheetCount): string
+    {
+        $rels = '';
+        for ($i = 1; $i <= $sheetCount; $i++) {
+            $rels .= '<Relationship Id="rId' . $i . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $i . '.xml"/>';
+        }
+        $styleId = $sheetCount + 1;
+        $rels .= '<Relationship Id="rId' . $styleId . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
+
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . $rels
+            . '</Relationships>';
+    }
+
+    private function stylesXml(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>'
+            . '<fonts count="2">'
+            . '<font><sz val="11"/><name val="Calibri"/></font>'
+            . '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
+            . '</fonts>'
+            . '<fills count="3">'
+            . '<fill><patternFill patternType="none"/></fill>'
+            . '<fill><patternFill patternType="gray125"/></fill>'
+            . '<fill><patternFill patternType="solid"><fgColor rgb="FF1E293B"/></patternFill></fill>'
+            . '</fills>'
+            . '<borders count="2">'
+            . '<border><left/><right/><top/><bottom/><diagonal/></border>'
+            . '<border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right><top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FFCBD5E1"/></bottom></border>'
+            . '</borders>'
+            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            . '<cellXfs count="3">'
+            . '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0"/>'
+            . '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+            . '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>'
+            . '</cellXfs>'
+            . '</styleSheet>';
+    }
+
+    private function worksheetXml(array $rows, array $numericCols): string
+    {
+        $colCount = $rows ? count($rows[0]) : 1;
+        $colsXml = '<cols>';
+        for ($c = 1; $c <= $colCount; $c++) {
+            $colsXml .= "<col min=\"{$c}\" max=\"{$c}\" width=\"20\" customWidth=\"1\"/>";
+        }
+        $colsXml .= '</cols>';
+
+        $rtl = app()->getLocale() === 'ar' ? '1' : '0';
+        $sheetData = '<sheetData>';
+
+        foreach ($rows as $rIdx => $row) {
+            $rowNum = $rIdx + 1;
+            $sheetData .= "<row r=\"{$rowNum}\">";
+            foreach ($row as $cIdx => $val) {
+                $ref = $this->colIndexToLetter($cIdx) . $rowNum;
+                if ($rIdx === 0) {
+                    $sheetData .= "<c r=\"{$ref}\" t=\"inlineStr\" s=\"1\"><is><t>" . $this->xmlEscape((string) $val) . "</t></is></c>";
+                } elseif (in_array($cIdx, $numericCols, true) && is_numeric($val)) {
+                    $sheetData .= "<c r=\"{$ref}\" s=\"2\"><v>" . ((float) $val) . "</v></c>";
+                } else {
+                    $sheetData .= "<c r=\"{$ref}\" t=\"inlineStr\" s=\"0\"><is><t>" . $this->xmlEscape((string) $val) . "</t></is></c>";
+                }
+            }
+            $sheetData .= '</row>';
+        }
+        $sheetData .= '</sheetData>';
+
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . "<sheetViews><sheetView rightToLeft=\"{$rtl}\" workbookViewId=\"0\"/></sheetViews>"
+            . $colsXml
+            . $sheetData
+            . '</worksheet>';
+    }
+}

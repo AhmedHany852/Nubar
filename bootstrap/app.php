@@ -11,10 +11,18 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(append: [
+            \App\Http\Middleware\SetLocale::class,
+        ]);
+
         $middleware->alias([
-            'active' => \App\Http\Middleware\EnsureUserIsActive::class,
-            'admin'  => \App\Http\Middleware\EnsureUserIsAdmin::class,
-            'super'  => \App\Http\Middleware\EnsureUserIsSuperAdmin::class,
+            'active'   => \App\Http\Middleware\EnsureUserIsActive::class,
+            'admin'    => \App\Http\Middleware\EnsureUserIsAdmin::class,
+            'super'    => \App\Http\Middleware\EnsureUserIsSuperAdmin::class,
+            'treasury' => \App\Http\Middleware\EnsureTreasuryAccess::class,
+            'hr'       => \App\Http\Middleware\EnsureHrAccess::class,
+            'crm'      => \App\Http\Middleware\EnsureCrmAccess::class,
+            'tasks'    => \App\Http\Middleware\EnsureTasksAccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

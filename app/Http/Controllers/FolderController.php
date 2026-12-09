@@ -4,111 +4,204 @@ namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
 use App\Models\Folder;
-use App\Models\StoredFile;
 use App\Services\AccessService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 class FolderController extends Controller
 {
-    public function show(AccessService $access, ?Folder $folder = null)
+    public function show(Request $request, AccessService $access, ?Folder $folder = null)
     {
-        $user = auth()->user();
+        return $this->renderDirectory($request, $access, Folder::MODULE_ARCHIVE, $folder);
+    }
+
+    public function treasuryArchive(Request $request, AccessService $access, ?Folder $folder = null)
+    {
+        abort_unless($request->user()->canAccessTreasury(), 403);
+
+        return $this->renderDirectory($request, $access, Folder::MODULE_TREASURY, $folder);
+    }
+
+    private function renderDirectory(Request $request, AccessService $access, string $module, ?Folder $folder = null)
+    {
+        $user = $request->user();
 
         if ($folder) {
             Gate::authorize('view', $folder);
-
-            $folders = Folder::with('icon')->where('parent_id', $folder->id)->orderBy('name')->get();
-            $files   = StoredFile::with('icon')->where('folder_id', $folder->id)->orderBy('name')->get();
-            $canEdit = Gate::allows('update', $folder);
-
-            // نعرض في الـ breadcrumb بس الفولدرات المسموح بيها
-            $levels = $access->folderLevels($user);
-            $breadcrumbs = array_values(array_filter(
-                $folder->breadcrumbs(),
-                fn ($c) => $user->isAdmin() || isset($levels[$c->id])
-            ));
+            $folders = $folder->children()->with('icon')->orderBy('name')->get();
+            $files = $folder->files()->with('icon')->orderBy('name')->get();
+            $canEdit = $user->can('update', $folder);
+        } elseif ($module === Folder::MODULE_TREASURY) {
+            if (Folder::hasModuleColumn()) {
+                $folders = Folder::where('module', Folder::MODULE_TREASURY)
+                    ->where(function ($q) {
+                        $q->whereNull('parent_id')
+                            ->orWhereNotIn('parent_id', Folder::where('module', Folder::MODULE_TREASURY)->select('id'));
+                    })
+                    ->with('icon')
+                    ->orderBy('name')
+                    ->get();
+                $files = \App\Models\StoredFile::where('module', \App\Models\StoredFile::MODULE_TREASURY)
+                    ->where(function ($q) {
+                        $q->whereNull('folder_id')
+                            ->orWhereNotIn('folder_id', Folder::where('module', Folder::MODULE_TREASURY)->select('id'));
+                    })
+                    ->with('icon')
+                    ->orderBy('name')
+                    ->get();
+            } else {
+                $folders = collect();
+                $files = collect();
+            }
+            $canEdit = $user->canAccessTreasury();
         } elseif ($user->isAdmin()) {
-            $folders = Folder::with('icon')->whereNull('parent_id')->orderBy('name')->get();
-            $files   = StoredFile::with('icon')->whereNull('folder_id')->orderBy('name')->get();
+            $folders = Folder::whereNull('parent_id')->with('icon')->orderBy('name')->get();
+            $files = \App\Models\StoredFile::whereNull('folder_id')->with('icon')->orderBy('name')->get();
             $canEdit = true;
-            $breadcrumbs = [];
         } else {
-            // "المشاركة معي"
             $folders = $access->topLevelFolders($user)->with('icon')->orderBy('name')->get();
-            $files   = $access->sharedRootFiles($user)->with('icon')->orderBy('name')->get();
+            $files = $access->sharedRootFiles($user)->with('icon')->orderBy('name')->get();
             $canEdit = false;
-            $breadcrumbs = [];
         }
 
-        // وجهات النقل (للمودال)
-        $moveTargets = ($folders->isNotEmpty() || $files->isNotEmpty())
-            ? $access->editableFolderPaths($user)
-            : [];
-
-        return view('folders.show', compact('folder', 'folders', 'files', 'breadcrumbs', 'canEdit', 'moveTargets'));
+        return view('folders.show', [
+            'folder'      => $folder,
+            'module'      => $module,
+            'breadcrumbs' => $folder ? $folder->breadcrumbs() : [],
+            'folders'     => $folders,
+            'files'       => $files,
+            'canEdit'     => $canEdit,
+            'moveTargets' => $access->editableFolderPaths($user),
+        ]);
     }
 
     public function store(Request $request)
     {
+        $validModules = array_keys(Folder::registeredModules());
         $data = $request->validate([
             'name'      => 'required|string|max:255',
+            'name_en'   => 'nullable|string|max:255',
             'parent_id' => 'nullable|exists:folders,id',
-            'icon_id'   => 'nullable|exists:icons,id',
+            'module'    => ['nullable', 'string', 'max:50', Rule::in($validModules)],
         ]);
 
+        $user = $request->user();
+        $requestedModule = $data['module'] ?? null;
+
         if (!empty($data['parent_id'])) {
-            Gate::authorize('update', Folder::findOrFail($data['parent_id']));
+            $parent = Folder::findOrFail($data['parent_id']);
+            Gate::authorize('update', $parent);
+            $module = $requestedModule ?: ($parent->module ?: Folder::MODULE_ARCHIVE);
         } else {
-            abort_unless($request->user()->isAdmin(), 403, 'الادمن بس يعمل فولدر رئيسي');
+            $module = $requestedModule ?: Folder::MODULE_ARCHIVE;
+            if ($module !== Folder::MODULE_ARCHIVE) {
+                abort_unless($user->canAccessModule($module), 403);
+            } else {
+                abort_unless($user->isAdmin(), 403, __('الادمن بس ينشئ فولدرات رئيسية'));
+            }
         }
 
-        $folder = Folder::create($data + ['created_by' => auth()->id()]);
-        ActivityLog::record('folder_created', $folder);
+        if ($module !== Folder::MODULE_ARCHIVE && !$user->canAccessModule($module)) {
+            $module = Folder::MODULE_ARCHIVE;
+        }
 
-        return back()->with('success', 'تم إنشاء الفولدر');
+        $payload = [
+            'name'       => trim($data['name']),
+            'name_en'    => filled($data['name_en'] ?? null) ? trim($data['name_en']) : null,
+            'parent_id'  => $data['parent_id'] ?? null,
+            'created_by' => auth()->id(),
+        ];
+        if (Folder::hasModuleColumn()) {
+            $payload['module'] = $module;
+        }
+
+        $folder = Folder::create($payload);
+
+        ActivityLog::record('folder_created', $folder);
+        return back()->with('success', __('تم إنشاء الفولدر'));
     }
 
     public function rename(Request $request, Folder $folder)
     {
         Gate::authorize('update', $folder);
-        $data = $request->validate(['new_name' => 'required|string|max:255']);
-
+        $data = $request->validate([
+            'new_name'    => 'required|string|max:255',
+            'new_name_en' => 'nullable|string|max:255',
+        ]);
         $old = $folder->name;
-        $folder->update(['name' => $data['new_name']]);
+        $folder->update([
+            'name'    => trim($data['new_name']),
+            'name_en' => filled($data['new_name_en'] ?? null) ? trim($data['new_name_en']) : null,
+        ]);
         ActivityLog::record('folder_renamed', $folder, ['from' => $old]);
 
-        return back()->with('success', 'تم تغيير الاسم');
+        return back()->with('success', __('تم تغيير الاسم'));
     }
 
     public function move(Request $request, Folder $folder)
     {
         Gate::authorize('update', $folder);
-        $data = $request->validate(['folder_id' => 'nullable|exists:folders,id']);
+        $validModules = array_keys(Folder::registeredModules());
+        $data = $request->validate([
+            'folder_id'         => 'nullable|exists:folders,id',
+            'module'            => ['nullable', 'string', 'max:50', Rule::in(array_merge(['keep'], $validModules))],
+            'apply_to_children' => 'nullable|boolean',
+        ]);
 
-        if (!empty($data['folder_id'])) {
-            $target = Folder::findOrFail($data['folder_id']);
-            Gate::authorize('update', $target);
+        $user = $request->user();
+        $targetId = $data['folder_id'] ?? null;
+        $moduleChoice = $data['module'] ?? 'keep';
+        $currentModule = $folder->module ?: Folder::MODULE_ARCHIVE;
+        $isChangingModule = in_array($moduleChoice, $validModules, true);
+        $newModule = $isChangingModule ? $moduleChoice : $currentModule;
 
-            // ممنوع تنقل فولدر جوه نفسه أو جوه أحد أبنائه
-            for ($p = $target, $i = 0; $p && $i < 100; $p = $p->parent, $i++) {
-                abort_if($p->id === $folder->id, 422, 'مينفعش تنقل الفولدر جوه نفسه');
-            }
-        } else {
-            abort_unless($request->user()->isAdmin(), 403, 'الادمن بس ينقل للرئيسية');
+        if ($newModule !== Folder::MODULE_ARCHIVE) {
+            abort_unless($user->canAccessModule($newModule), 403);
         }
 
-        $folder->update(['parent_id' => $data['folder_id'] ?? null]);
-        ActivityLog::record('folder_moved', $folder);
+        if ($targetId) {
+            $target = Folder::findOrFail($targetId);
+            Gate::authorize('update', $target);
+            abort_if($target->id === $folder->id || in_array($target->id, $folder->descendantIds(), true), 422, __('مينفعش تنقل الفولدر جوه نفسه.'));
+        } else {
+            if ($newModule !== Folder::MODULE_ARCHIVE) {
+                abort_unless($user->isAdmin() || $user->canAccessModule($newModule), 403);
+            } else {
+                abort_unless($user->isAdmin(), 403, __('الادمن بس ينقل للرئيسية'));
+            }
+        }
 
-        return back()->with('success', 'تم النقل');
+        $updates = ['parent_id' => $targetId];
+        if (Folder::hasModuleColumn() && $isChangingModule) {
+            $updates['module'] = $newModule;
+        }
+        $folder->update($updates);
+
+        if (
+            Folder::hasModuleColumn()
+            && $isChangingModule
+            && $request->boolean('apply_to_children')
+        ) {
+            $descendantIds = $folder->descendantIds();
+            if ($descendantIds) {
+                Folder::whereIn('id', $descendantIds)->update(['module' => $newModule]);
+            }
+            if (\App\Models\StoredFile::hasModuleColumn()) {
+                \App\Models\StoredFile::whereIn('folder_id', array_merge([$folder->id], $descendantIds))
+                    ->update(['module' => $newModule]);
+            }
+        }
+
+        ActivityLog::record('folder_moved', $folder, ['module' => $newModule]);
+
+        return back()->with('success', __('تم نقل الفولدر'));
     }
 
     public function updateIcon(Request $request, Folder $folder)
     {
         Gate::authorize('update', $folder);
         $data = $request->validate(['icon_id' => 'nullable|exists:icons,id']);
-
         $folder->update($data);
         ActivityLog::record('icon_changed', $folder, $data);
 
@@ -118,19 +211,18 @@ class FolderController extends Controller
     public function destroy(Folder $folder)
     {
         Gate::authorize('delete', $folder);
-
-        $parentId = $folder->parent_id;
-        $this->trash($folder);
+        $this->softDeleteTree($folder);
         ActivityLog::record('folder_deleted', $folder);
 
-        return redirect()->route('folders.show', $parentId)->with('success', 'تم نقل الفولدر لسلة المحذوفات');
+        return back()->with('success', __('تم نقل الفولدر ومحتواه لسلة المحذوفات'));
     }
 
-    // soft delete للفولدر وكل اللي جواه
-    private function trash(Folder $folder): void
+    private function softDeleteTree(Folder $folder): void
     {
-        $folder->children->each(fn ($child) => $this->trash($child));
-        $folder->files->each->delete();
+        foreach ($folder->children as $child) {
+            $this->softDeleteTree($child);
+        }
+        $folder->files()->delete();
         $folder->delete();
     }
 }

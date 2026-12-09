@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 class ProfileController extends Controller
@@ -17,35 +16,31 @@ class ProfileController extends Controller
     public function update(Request $request)
     {
         $user = $request->user();
-
         $data = $request->validate([
-            'name'  => 'required|string|max:255',
-            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'name'   => 'required|string|max:255',
+            'email'  => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'locale' => 'nullable|string|max:10',
         ]);
 
         $user->update($data);
+        if (!empty($data['locale'])) {
+            $request->session()->put('locale', $data['locale']);
+        }
         ActivityLog::record('profile_updated', $user);
 
-        return back()->with('success', 'تم حفظ البيانات');
+        return back()->with('success', __('تم تحديث بياناتك'));
     }
 
     public function password(Request $request)
     {
-        $request->validate([
-            'current_password' => 'required|string',
+        $data = $request->validate([
+            'current_password' => 'required|current_password',
             'password'         => 'required|string|min:8|confirmed',
         ]);
 
-        $user = $request->user();
+        $request->user()->update(['password' => $data['password']]);
+        ActivityLog::record('profile_updated', $request->user(), ['changed' => 'password']);
 
-        if (!Hash::check($request->current_password, $user->password)) {
-            return back()->withErrors(['current_password' => 'كلمة السر الحالية غلط.']);
-        }
-
-        $user->password = $request->password;   // cast 'hashed'
-        $user->save();
-        ActivityLog::record('profile_updated', $user, ['password' => true]);
-
-        return back()->with('success', 'تم تغيير كلمة السر');
+        return back()->with('success', __('تم تغيير كلمة السر'));
     }
 }

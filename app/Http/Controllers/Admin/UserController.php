@@ -16,8 +16,25 @@ class UserController extends Controller
 {
     public function index(Request $request)
     {
-        $users = User::with('groups')->orderByRaw("case role when 'super_admin' then 0 when 'admin' then 1 else 2 end")
-            ->orderBy('name')->get();
+        $q = trim((string) $request->query('q', ''));
+        $role = $request->query('role');
+        $status = $request->query('status');
+
+        $users = User::with('groups')
+            ->when($q !== '', function ($qry) use ($q) {
+                $term = '%' . addcslashes($q, '%_\\') . '%';
+                $qry->where(function ($sub) use ($term) {
+                    $sub->where('name', 'like', $term)
+                        ->orWhere('email', 'like', $term);
+                });
+            })
+            ->when(in_array($role, [User::ROLE_SUPER, User::ROLE_ADMIN, User::ROLE_USER], true), fn ($qry) => $qry->where('role', $role))
+            ->when($status === 'active', fn ($qry) => $qry->where('is_active', true))
+            ->when($status === 'inactive', fn ($qry) => $qry->where('is_active', false))
+            ->orderByRaw("case role when 'super_admin' then 0 when 'admin' then 1 else 2 end")
+            ->orderBy('name')
+            ->paginate(50)
+            ->withQueryString();
 
         return view('admin.users.index', ['users' => $users, 'actor' => $request->user()]);
     }
@@ -30,35 +47,52 @@ class UserController extends Controller
     public function store(Request $request)
     {
         $actor = $request->user();
-
         $data = $request->validate([
-            'name'     => 'required|string|max:255',
-            'email'    => 'required|email|max:255|unique:users,email',
-            'password' => 'required|string|min:8',
-            'role'     => ['nullable', Rule::in($actor->isSuperAdmin() ? ['user', 'admin', 'super_admin'] : ['user'])],
-            'groups'   => 'array',
-            'groups.*' => 'exists:groups,id',
+            'name'                => 'required|string|max:255',
+            'email'               => 'required|email|max:255|unique:users,email',
+            'password'            => 'required|string|min:8',
+            'role'                => ['nullable', Rule::in($actor->isSuperAdmin() ? ['user', 'admin', 'super_admin'] : ['user'])],
+            'groups'              => 'array',
+            'groups.*'            => 'exists:groups,id',
+            'can_access_treasury' => 'nullable|boolean',
+            'can_access_home'     => 'nullable|boolean',
+            'can_access_hr'       => 'nullable|boolean',
+            'can_access_crm'      => 'nullable|boolean',
+            'can_access_tasks'    => 'nullable|boolean',
         ]);
 
         $user = new User();
         $user->name = $data['name'];
         $user->email = $data['email'];
-        $user->password = $data['password'];     // cast 'hashed'
+        $user->password = $data['password'];
         $user->role = $data['role'] ?? 'user';
         $user->is_active = $request->boolean('is_active', true);
+        $user->can_access_treasury = $request->boolean('can_access_treasury');
+        if (User::hasHomeColumn()) {
+            $user->can_access_home = $request->boolean('can_access_home');
+        }
+        if (User::hasHrColumn()) {
+            $user->can_access_hr = $request->boolean('can_access_hr');
+        }
+        if (User::hasCrmColumn()) {
+            $user->can_access_crm = $request->boolean('can_access_crm');
+        }
+        if (User::hasTasksColumn()) {
+            $user->can_access_tasks = $request->boolean('can_access_tasks');
+        }
         $user->email_verified_at = now();
         $user->save();
 
         $user->groups()->sync($data['groups'] ?? []);
+        User::clearDirectoryCache();
         ActivityLog::record('user_created', $user, ['role' => $user->role]);
 
-        return redirect()->route('admin.users.index')->with('success', 'تم إنشاء المستخدم');
+        return redirect()->route('admin.users.index')->with('success', __('تم إنشاء المستخدم'));
     }
 
     public function edit(Request $request, User $user)
     {
         $this->authorizeEdit($request->user(), $user);
-
         return view('admin.users.form', ['user' => $user, 'groups' => Group::orderBy('name')->get()]);
     }
 
@@ -68,47 +102,60 @@ class UserController extends Controller
         $this->authorizeEdit($actor, $user);
 
         $data = $request->validate([
-            'name'     => 'required|string|max:255',
-            'email'    => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'password' => 'nullable|string|min:8',
-            'role'     => ['nullable', Rule::in(['user', 'admin', 'super_admin'])],
-            'groups'   => 'array',
-            'groups.*' => 'exists:groups,id',
+            'name'                => 'required|string|max:255',
+            'email'               => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'password'            => 'nullable|string|min:8',
+            'role'                => ['nullable', Rule::in(['user', 'admin', 'super_admin'])],
+            'groups'              => 'array',
+            'groups.*'            => 'exists:groups,id',
+            'can_access_treasury' => 'nullable|boolean',
+            'can_access_home'     => 'nullable|boolean',
+            'can_access_hr'       => 'nullable|boolean',
+            'can_access_crm'      => 'nullable|boolean',
+            'can_access_tasks'    => 'nullable|boolean',
         ]);
 
         $isSelf = $user->is($actor);
-
-        $user->name  = $data['name'];
+        $user->name = $data['name'];
         $user->email = $data['email'];
         if (!empty($data['password'])) {
             $user->password = $data['password'];
         }
 
-        // الدور والتفعيل: للسوبر بس (والادمن على المستخدمين العاديين لتفعيل/إيقاف)، ومحدش يعدل نفسه
         if (!$isSelf) {
             if ($actor->isSuperAdmin() && !empty($data['role'])) {
                 $user->role = $data['role'];
             }
             $user->is_active = $request->boolean('is_active');
+            $user->can_access_treasury = $request->boolean('can_access_treasury');
+            if (User::hasHomeColumn()) {
+                $user->can_access_home = $request->boolean('can_access_home');
+            }
+            if (User::hasHrColumn()) {
+                $user->can_access_hr = $request->boolean('can_access_hr');
+            }
+            if (User::hasCrmColumn()) {
+                $user->can_access_crm = $request->boolean('can_access_crm');
+            }
+            if (User::hasTasksColumn()) {
+                $user->can_access_tasks = $request->boolean('can_access_tasks');
+            }
         }
         $user->save();
 
-        if ($actor->canManage($user) && !$isSelf) {
-            $user->groups()->sync($data['groups'] ?? []);
-        } elseif ($actor->isSuperAdmin()) {
+        if (($actor->canManage($user) && !$isSelf) || $actor->isSuperAdmin()) {
             $user->groups()->sync($data['groups'] ?? []);
         }
 
+        User::clearDirectoryCache();
         ActivityLog::record('user_updated', $user);
-
-        return redirect()->route('admin.users.index')->with('success', 'تم حفظ التعديلات');
+        return redirect()->route('admin.users.index')->with('success', __('تم حفظ التعديلات'));
     }
 
-    /** حذف مستخدم (سوبر ادمن بس): ملفاته وفولدراته بتتحول لحسابه */
     public function destroy(Request $request, User $user)
     {
         $actor = $request->user();
-        abort_if($user->is($actor), 422, 'مينفعش تحذف حسابك.');
+        abort_if($user->is($actor), 422, __('مينفعش تحذف حسابك.'));
 
         Folder::withTrashed()->where('created_by', $user->id)->update(['created_by' => $actor->id]);
         StoredFile::withTrashed()->where('uploaded_by', $user->id)->update(['uploaded_by' => $actor->id]);
@@ -117,13 +164,14 @@ class UserController extends Controller
 
         ActivityLog::record('user_deleted', $user, ['name' => $user->name, 'email' => $user->email]);
         $user->delete();
+        User::clearDirectoryCache();
 
         return redirect()->route('admin.users.index')
-            ->with('success', 'تم حذف المستخدم وتحويل ملفاته لحسابك');
+            ->with('success', __('تم حذف المستخدم وتحويل ملفاته لحسابك'));
     }
 
     private function authorizeEdit(User $actor, User $target): void
     {
-        abort_unless($actor->canManage($target) || $target->is($actor), 403, 'مش من صلاحياتك تعدل المستخدم ده');
+        abort_unless($actor->canManage($target) || $target->is($actor), 403, __('مش من صلاحياتك تعدل المستخدم ده'));
     }
 }

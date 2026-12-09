@@ -15,7 +15,7 @@ class TrashController extends Controller
     {
         return view('admin.trash.index', [
             'folders' => Folder::onlyTrashed()->with('creator')->latest('deleted_at')->get(),
-            'files'   => StoredFile::onlyTrashed()->with('uploader')->latest('deleted_at')->get(),
+            'files'   => StoredFile::onlyTrashed()->with(['uploader', 'folder'])->latest('deleted_at')->get(),
         ]);
     }
 
@@ -23,7 +23,6 @@ class TrashController extends Controller
     {
         if ($type === 'file') {
             $file = StoredFile::onlyTrashed()->findOrFail($id);
-            // لو فولدره لسه في السلة نرجّعه للرئيسية
             if ($file->folder_id && Folder::onlyTrashed()->whereKey($file->folder_id)->exists()) {
                 $file->folder_id = null;
             }
@@ -35,7 +34,7 @@ class TrashController extends Controller
             ActivityLog::record('restored', $folder);
         }
 
-        return back()->with('success', 'تم الاسترجاع');
+        return back()->with('success', __('تم الاسترجاع'));
     }
 
     public function destroy(string $type, int $id)
@@ -50,7 +49,7 @@ class TrashController extends Controller
             $this->purgeFolder($folder);
         }
 
-        return back()->with('success', 'تم الحذف نهائياً');
+        return back()->with('success', __('تم الحذف نهائياً'));
     }
 
     public function empty()
@@ -61,25 +60,20 @@ class TrashController extends Controller
             }
         }
         StoredFile::onlyTrashed()->get()->each(fn ($f) => $this->purgeFile($f));
-
         ActivityLog::record('trash_emptied');
 
-        return back()->with('success', 'تم إفراغ السلة');
+        return back()->with('success', __('تم إفراغ السلة'));
     }
 
-    // ------------------------------------------------------------
-
-    /** بنرجّع الفولدر وكل اللي اتحذف معاه في نفس اللحظة تقريباً */
     private function restoreFolder(Folder $folder): void
     {
         $from = $folder->deleted_at->copy()->subSeconds(10);
-        $to   = $folder->deleted_at->copy()->addSeconds(2);
+        $to = $folder->deleted_at->copy()->addSeconds(2);
 
         if ($folder->parent_id && Folder::onlyTrashed()->whereKey($folder->parent_id)->exists()) {
             $folder->parent_id = null;
         }
         $folder->restore();
-
         $this->restoreInside($folder, $from, $to);
     }
 

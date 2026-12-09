@@ -3,30 +3,23 @@
 namespace App\Jobs;
 
 use App\Models\StoredFile;
-use App\Services\TextExtractor;
+use App\Services\SearchIndexer;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Storage;
 
 /**
- * بيتنفذ بعد إرسال الرد للمستخدم (dispatchAfterResponse) فمش محتاج queue worker.
- * لو عاوز queue حقيقي: خليه implements ShouldQueue واستخدم dispatch() عادي.
+ * Extracts and normalizes document contents immediately after HTTP response delivery.
  */
 class ExtractFileText
 {
     use Dispatchable, SerializesModels;
 
-    public const SUPPORTED = ['pdf', 'docx', 'xlsx', 'pptx', 'txt', 'csv'];
+    public const SUPPORTED = ['pdf', 'docx', 'doc', 'xlsx', 'xls', 'pptx', 'txt', 'csv'];
 
     public function __construct(public StoredFile $file) {}
 
-    public function handle(TextExtractor $extractor): void
+    public function handle(SearchIndexer $indexer): void
     {
-        $path = Storage::disk('local')->path($this->file->path);
-        $text = $extractor->extract($path, $this->file->extension);
-
-        if ($text !== null) {
-            $this->file->forceFill(['content_text' => $text])->saveQuietly();
-        }
+        $indexer->indexFile($this->file, true);
     }
 }

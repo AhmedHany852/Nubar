@@ -19,21 +19,25 @@ class IconManageController extends Controller
 
     public function update(Request $request, Icon $icon)
     {
-        $data = $request->validate(['name' => 'required|string|max:100']);
-
-        $icon->update($data);
+        $data = $request->validate([
+            'name'    => 'required|string|max:100',
+            'name_en' => 'nullable|string|max:100',
+        ]);
+        $icon->update([
+            'name'    => trim($data['name']),
+            'name_en' => filled($data['name_en'] ?? null) ? trim($data['name_en']) : null,
+        ]);
         ActivityLog::record('icon_updated', $icon);
 
-        return back()->with('success', 'تم تعديل الاسم');
+        return back()->with('success', __('تم تعديل الاسم'));
     }
 
     public function destroy(Icon $icon)
     {
-        // الملفات والفولدرات اللي بتستخدمها بترجع للأيقونة الافتراضية (nullOnDelete)
         ActivityLog::record('icon_deleted', $icon);
         Storage::disk('public')->delete($icon->image_path);
         $icon->delete();
 
-        return back()->with('success', 'تم حذف الأيقونة');
+        return back()->with('success', __('تم حذف الأيقونة'));
     }
 }

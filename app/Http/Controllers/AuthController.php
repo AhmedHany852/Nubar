@@ -25,19 +25,21 @@ class AuthController extends Controller
         $user = User::where('email', $credentials['email'])->first();
 
         if ($user && !$user->is_active && Hash::check($credentials['password'], $user->password)) {
-            return back()->withErrors(['email' => 'الحساب ده موقوف. كلم الادمن.'])->onlyInput('email');
+            return back()->withErrors(['email' => __('الحساب ده موقوف. كلم الادمن.')])->onlyInput('email');
         }
 
         if (!Auth::attempt($credentials, $request->boolean('remember'))) {
-            return back()->withErrors(['email' => 'الإيميل أو كلمة السر غلط.'])->onlyInput('email');
+            return back()->withErrors(['email' => __('الإيميل أو كلمة السر غلط.')])->onlyInput('email');
         }
 
         $request->session()->regenerate();
-
         $user = Auth::user();
         $user->forceFill(['last_login_at' => now()])->saveQuietly();
-        ActivityLog::record('login');
+        if ($user->locale) {
+            $request->session()->put('locale', $user->locale);
+        }
 
+        ActivityLog::record('login');
         return redirect()->intended(route('folders.show'));
     }
 

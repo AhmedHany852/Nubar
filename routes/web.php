@@ -1,28 +1,70 @@
 <?php
 
 use App\Http\Controllers\Admin;
+use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\Crm;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FolderController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Hr;
 use App\Http\Controllers\IconController;
 use App\Http\Controllers\ImpersonationController;
+use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\LookupController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SearchController;
+use App\Http\Controllers\Tasks;
+use App\Http\Controllers\Treasury;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 
-// ---------- تسجيل الدخول ----------
+Route::post('/locale', [LocaleController::class, 'switch'])->name('locale.switch');
+
+$servePublicMedia = function (string $path) {
+    $clean = ltrim(str_replace('\\', '/', $path), '/');
+    if (str_contains($clean, '..') || str_contains($clean, "\0")) {
+        abort(404);
+    }
+    if (!preg_match('#^(company|icons)/[A-Za-z0-9._-]+$#', $clean)) {
+        abort(404);
+    }
+    $ext = strtolower(pathinfo($clean, PATHINFO_EXTENSION));
+    $mimes = [
+        'png'  => 'image/png',
+        'jpg'  => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'webp' => 'image/webp',
+        'gif'  => 'image/gif',
+        'ico'  => 'image/x-icon',
+    ];
+    if (!isset($mimes[$ext]) || !Storage::disk('public')->exists($clean)) {
+        abort(404);
+    }
+
+    return response()->file(Storage::disk('public')->path($clean), [
+        'Content-Type'           => $mimes[$ext],
+        'Cache-Control'          => 'public, max-age=604800',
+        'X-Content-Type-Options' => 'nosniff',
+    ]);
+};
+
+Route::get('/media/{path}', $servePublicMedia)->where('path', '.*')->name('media.public');
+Route::get('/storage/{path}', $servePublicMedia)->where('path', '.*');
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 });
+
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
-// ---------- كل المستخدمين المسجلين ----------
 Route::middleware(['auth', 'active'])->group(function () {
-    // الرئيسية (/) أو فولدر معين (/5)
-    Route::get('/{folder?}', [FolderController::class, 'show'])
+    Route::get('/', [HomeController::class, 'index'])->name('home');
+    Route::get('/home', [HomeController::class, 'page'])->name('home.page');
+    Route::get('/files/{folder?}', [FolderController::class, 'show'])
         ->whereNumber('folder')->name('folders.show');
-
+    Route::get('/{folder}', [FolderController::class, 'show'])->whereNumber('folder');
     Route::post('/folders', [FolderController::class, 'store'])->name('folders.store');
     Route::patch('/folders/{folder}/icon', [FolderController::class, 'updateIcon'])->name('folders.icon');
     Route::patch('/folders/{folder}/rename', [FolderController::class, 'rename'])->name('folders.rename');
@@ -40,36 +82,198 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::post('/icons', [IconController::class, 'store'])->name('icons.store');
     Route::get('/search', [SearchController::class, 'index'])->name('search');
+    Route::get('/search/content', [SearchController::class, 'content'])->name('search.content');
+
+    Route::middleware('throttle:120,1')->prefix('lookup')->name('lookup.')->group(function () {
+        Route::get('/users', [LookupController::class, 'users'])->name('users');
+        Route::get('/crm-accounts', [LookupController::class, 'crmAccounts'])->name('crm_accounts');
+        Route::get('/crm-deals', [LookupController::class, 'crmDeals'])->name('crm_deals');
+    });
+
+    Route::get('/files-analytics', [AnalyticsController::class, 'files'])->name('files.analytics');
+    Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics.index');
+
+    Route::get('admin/permissions/{type}/{id}', [Admin\PermissionController::class, 'edit'])
+        ->whereIn('type', ['folder', 'file'])->whereNumber('id')->name('admin.permissions.edit');
+    Route::post('admin/permissions/{type}/{id}', [Admin\PermissionController::class, 'store'])
+        ->whereIn('type', ['folder', 'file'])->whereNumber('id')->name('admin.permissions.store');
+    Route::delete('admin/permissions/{permission}', [Admin\PermissionController::class, 'destroy'])
+        ->name('admin.permissions.destroy');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::put('/profile/password', [ProfileController::class, 'password'])->name('profile.password');
 
-    // الرجوع من وضع "الدخول بحساب مستخدم"
     Route::post('/impersonate/stop', [ImpersonationController::class, 'stop'])->name('impersonate.stop');
 });
 
-// ---------- ادمن + سوبر ادمن ----------
-Route::middleware(['auth', 'active', 'admin'])->prefix('admin')->name('admin.')->group(function () {
-    Route::get('/', [Admin\DashboardController::class, 'index'])->name('dashboard');
+Route::middleware(['auth', 'active', 'treasury'])->prefix('treasury')->name('treasury.')->group(function () {
+    Route::get('/', [Treasury\TreasuryController::class, 'index'])->name('index');
+    Route::get('/analytics', [AnalyticsController::class, 'treasury'])->name('analytics');
+    Route::get('/archive/{folder?}', [FolderController::class, 'treasuryArchive'])
+        ->whereNumber('folder')->name('archive');
+    Route::post('/sheets', [Treasury\TreasuryController::class, 'storeSheet'])->name('sheets.store');
+    Route::patch('/sheets/{sheet}', [Treasury\TreasuryController::class, 'updateSheet'])->name('sheets.update');
 
-    Route::resource('users', Admin\UserController::class)->except(['show', 'destroy']);
-    Route::resource('groups', Admin\GroupController::class)->except(['show']);
+    Route::post('/lines', [Treasury\TreasuryLineController::class, 'store'])->name('lines.store');
+    Route::put('/lines/{line}', [Treasury\TreasuryLineController::class, 'update'])->name('lines.update');
+    Route::delete('/lines/{line}', [Treasury\TreasuryLineController::class, 'destroy'])->name('lines.destroy');
 
-    Route::get('permissions/{type}/{id}', [Admin\PermissionController::class, 'edit'])
-        ->whereIn('type', ['folder', 'file'])->whereNumber('id')->name('permissions.edit');
-    Route::post('permissions/{type}/{id}', [Admin\PermissionController::class, 'store'])
-        ->whereIn('type', ['folder', 'file'])->whereNumber('id')->name('permissions.store');
-    Route::delete('permissions/{permission}', [Admin\PermissionController::class, 'destroy'])->name('permissions.destroy');
+    Route::post('/lines/{line}/attachments', [Treasury\TreasuryAttachmentController::class, 'store'])->name('attachments.store');
+    Route::get('/attachments/{attachment}/download', [Treasury\TreasuryAttachmentController::class, 'download'])->name('attachments.download');
+    Route::get('/attachments/{attachment}/preview', [Treasury\TreasuryAttachmentController::class, 'preview'])->name('attachments.preview');
+    Route::get('/attachments/{attachment}/raw', [Treasury\TreasuryAttachmentController::class, 'raw'])->name('attachments.raw');
+    Route::delete('/attachments/{attachment}', [Treasury\TreasuryAttachmentController::class, 'destroy'])->name('attachments.destroy');
+
+    Route::get('/export', [Treasury\TreasuryExcelController::class, 'export'])->name('excel.export');
+    Route::get('/template', [Treasury\TreasuryExcelController::class, 'template'])->name('excel.template');
+    Route::post('/import', [Treasury\TreasuryExcelController::class, 'import'])->name('excel.import');
 });
 
-// ---------- سوبر ادمن فقط ----------
+Route::middleware(['auth', 'active', 'admin'])->prefix('treasury/settings')->name('treasury.settings.')->group(function () {
+    Route::get('/', [Treasury\TreasurySettingsController::class, 'index'])->name('index');
+    Route::post('/options', [Treasury\TreasurySettingsController::class, 'store'])->name('options.store');
+    Route::put('/options/{option}', [Treasury\TreasurySettingsController::class, 'update'])->name('options.update');
+    Route::delete('/options/{option}', [Treasury\TreasurySettingsController::class, 'destroy'])->name('options.destroy');
+});
+
+Route::middleware(['auth', 'active', 'hr'])->prefix('hr')->name('hr.')->group(function () {
+    Route::get('/', [Hr\HrEmployeeController::class, 'index'])->name('employees.index');
+    Route::post('/employees', [Hr\HrEmployeeController::class, 'store'])->name('employees.store');
+    Route::put('/employees/{employee}', [Hr\HrEmployeeController::class, 'update'])->name('employees.update');
+    Route::delete('/employees/{employee}', [Hr\HrEmployeeController::class, 'destroy'])->name('employees.destroy');
+    Route::post('/departments', [Hr\HrEmployeeController::class, 'storeDepartment'])->name('departments.store');
+    Route::delete('/departments/{department}', [Hr\HrEmployeeController::class, 'destroyDepartment'])->name('departments.destroy');
+
+    Route::get('/attendance', [Hr\HrAttendanceController::class, 'index'])->name('attendance.index');
+    Route::post('/attendance', [Hr\HrAttendanceController::class, 'store'])->name('attendance.store');
+    Route::post('/attendance/mark-all', [Hr\HrAttendanceController::class, 'markAllPresent'])->name('attendance.markAll');
+
+    Route::get('/leaves', [Hr\HrLeaveAdvanceController::class, 'index'])->name('leaves.index');
+    Route::post('/leaves', [Hr\HrLeaveAdvanceController::class, 'storeLeave'])->name('leaves.store');
+    Route::patch('/leaves/{leave}/status', [Hr\HrLeaveAdvanceController::class, 'updateLeaveStatus'])->name('leaves.status');
+    Route::post('/advances', [Hr\HrLeaveAdvanceController::class, 'storeAdvance'])->name('advances.store');
+    Route::put('/advances/{advance}', [Hr\HrLeaveAdvanceController::class, 'updateAdvance'])->name('advances.update');
+    Route::delete('/advances/{advance}', [Hr\HrLeaveAdvanceController::class, 'destroyAdvance'])->name('advances.destroy');
+
+    Route::get('/telecom', [Hr\HrTelecomController::class, 'index'])->name('telecom.index');
+    Route::get('/total-cards', [Hr\HrTelecomController::class, 'index'])->defaults('category', 'total_card')->name('total_cards.index');
+    Route::post('/telecom/lines', [Hr\HrTelecomController::class, 'storeLine'])->name('telecom.lines.store');
+    Route::put('/telecom/lines/{line}', [Hr\HrTelecomController::class, 'updateLine'])->name('telecom.lines.update');
+    Route::delete('/telecom/lines/{line}', [Hr\HrTelecomController::class, 'destroyLine'])->name('telecom.lines.destroy');
+    Route::post('/telecom/bills/bulk', [Hr\HrTelecomController::class, 'storeBulkBills'])->name('telecom.bills.bulk');
+    Route::post('/telecom/bills/single', [Hr\HrTelecomController::class, 'storeSingleBill'])->name('telecom.bills.single');
+    Route::put('/telecom/bills/{bill}', [Hr\HrTelecomController::class, 'updateBill'])->name('telecom.bills.update');
+    Route::post('/telecom/bills/import', [Hr\HrTelecomController::class, 'importCsv'])->name('telecom.bills.import');
+    Route::delete('/telecom/bills/{bill}', [Hr\HrTelecomController::class, 'destroyBill'])->name('telecom.bills.destroy');
+
+    Route::get('/payroll', [Hr\HrPayrollController::class, 'index'])->name('payroll.index');
+    Route::post('/payroll/generate', [Hr\HrPayrollController::class, 'generate'])->name('payroll.generate');
+    Route::patch('/payroll/items/{item}', [Hr\HrPayrollController::class, 'updateItem'])->name('payroll.items.update');
+    Route::post('/payroll/{run}/approve', [Hr\HrPayrollController::class, 'approve'])->name('payroll.approve');
+    Route::post('/payroll/{run}/pay', [Hr\HrPayrollController::class, 'markPaid'])->name('payroll.pay');
+    Route::get('/payroll/{run}/payslip/{item}', [Hr\HrPayrollController::class, 'payslip'])->name('payroll.payslip');
+    Route::get('/payroll/{run}/export', [Hr\HrPayrollController::class, 'exportCsv'])->name('payroll.export');
+
+    Route::get('/analytics', [Hr\HrAnalyticsController::class, 'index'])->name('analytics');
+
+    Route::get('/settings', [Hr\HrSettingsController::class, 'index'])->name('settings.index');
+    Route::put('/settings', [Hr\HrSettingsController::class, 'update'])->name('settings.update');
+    Route::post('/settings/recalculate-insurance', [Hr\HrSettingsController::class, 'recalculateInsurance'])->name('settings.recalculateInsurance');
+});
+
+Route::middleware(['auth', 'active', 'crm'])->prefix('crm')->name('crm.')->group(function () {
+    Route::get('/', [Crm\CrmDealController::class, 'index'])->name('deals.index');
+    Route::get('/deals/export', [Crm\CrmDealController::class, 'exportCsv'])->name('deals.export');
+    Route::get('/deals/{deal}', [Crm\CrmDealController::class, 'show'])->name('deals.show');
+    Route::post('/deals', [Crm\CrmDealController::class, 'store'])->name('deals.store');
+    Route::put('/deals/{deal}', [Crm\CrmDealController::class, 'update'])->name('deals.update');
+    Route::patch('/deals/{deal}/move', [Crm\CrmDealController::class, 'moveStage'])->name('deals.move');
+    Route::post('/deals/{deal}/treasury', [Crm\CrmDealController::class, 'postToTreasury'])->name('deals.treasury');
+    Route::delete('/deals/{deal}', [Crm\CrmDealController::class, 'destroy'])->name('deals.destroy');
+
+    Route::get('/leads', [Crm\CrmLeadController::class, 'index'])->name('leads.index');
+    Route::get('/leads/export', [Crm\CrmLeadController::class, 'exportCsv'])->name('leads.export');
+    Route::post('/leads', [Crm\CrmLeadController::class, 'store'])->name('leads.store');
+    Route::put('/leads/{lead}', [Crm\CrmLeadController::class, 'update'])->name('leads.update');
+    Route::post('/leads/{lead}/convert', [Crm\CrmLeadController::class, 'convert'])->name('leads.convert');
+    Route::delete('/leads/{lead}', [Crm\CrmLeadController::class, 'destroy'])->name('leads.destroy');
+
+    Route::get('/accounts', [Crm\CrmAccountController::class, 'index'])->name('accounts.index');
+    Route::get('/accounts/{account}', [Crm\CrmAccountController::class, 'show'])->name('accounts.show');
+    Route::post('/accounts', [Crm\CrmAccountController::class, 'store'])->name('accounts.store');
+    Route::put('/accounts/{account}', [Crm\CrmAccountController::class, 'update'])->name('accounts.update');
+    Route::delete('/accounts/{account}', [Crm\CrmAccountController::class, 'destroy'])->name('accounts.destroy');
+    Route::post('/accounts/{account}/contacts', [Crm\CrmAccountController::class, 'storeContact'])->name('accounts.contacts.store');
+    Route::delete('/contacts/{contact}', [Crm\CrmAccountController::class, 'destroyContact'])->name('contacts.destroy');
+
+    Route::get('/quotes', [Crm\CrmQuoteController::class, 'index'])->name('quotes.index');
+    Route::get('/quotes/{quote}', [Crm\CrmQuoteController::class, 'show'])->name('quotes.show');
+    Route::post('/quotes', [Crm\CrmQuoteController::class, 'store'])->name('quotes.store');
+    Route::patch('/quotes/{quote}/status', [Crm\CrmQuoteController::class, 'updateStatus'])->name('quotes.status');
+    Route::post('/quotes/{quote}/treasury', [Crm\CrmQuoteController::class, 'postToTreasury'])->name('quotes.treasury');
+    Route::delete('/quotes/{quote}', [Crm\CrmQuoteController::class, 'destroy'])->name('quotes.destroy');
+
+    Route::get('/activities', [Crm\CrmActivityController::class, 'index'])->name('activities.index');
+    Route::post('/activities', [Crm\CrmActivityController::class, 'store'])->name('activities.store');
+    Route::patch('/activities/{activity}/complete', [Crm\CrmActivityController::class, 'complete'])->name('activities.complete');
+    Route::delete('/activities/{activity}', [Crm\CrmActivityController::class, 'destroy'])->name('activities.destroy');
+
+    Route::get('/tickets', [Crm\CrmTicketController::class, 'index'])->name('tickets.index');
+    Route::post('/tickets', [Crm\CrmTicketController::class, 'store'])->name('tickets.store');
+    Route::patch('/tickets/{ticket}/status', [Crm\CrmTicketController::class, 'updateStatus'])->name('tickets.status');
+    Route::delete('/tickets/{ticket}', [Crm\CrmTicketController::class, 'destroy'])->name('tickets.destroy');
+
+    Route::get('/analytics', [Crm\CrmAnalyticsController::class, 'index'])->name('analytics');
+
+    Route::get('/settings', [Crm\CrmSettingsController::class, 'index'])->name('settings.index');
+    Route::put('/settings/config', [Crm\CrmSettingsController::class, 'updateConfig'])->name('settings.config');
+    Route::post('/settings/stages', [Crm\CrmSettingsController::class, 'storeStage'])->name('settings.stages.store');
+    Route::delete('/settings/stages/{stage}', [Crm\CrmSettingsController::class, 'destroyStage'])->name('settings.stages.destroy');
+    Route::post('/settings/products', [Crm\CrmSettingsController::class, 'storeProduct'])->name('settings.products.store');
+    Route::delete('/settings/products/{product}', [Crm\CrmSettingsController::class, 'destroyProduct'])->name('settings.products.destroy');
+});
+
+Route::middleware(['auth', 'active', 'tasks'])->prefix('tasks')->name('tasks.')->group(function () {
+    Route::get('/', [Tasks\TaskController::class, 'index'])->name('index');
+    Route::get('/export', [Tasks\TaskController::class, 'exportCsv'])->name('export');
+    Route::get('/followups', [Tasks\TaskFollowupController::class, 'index'])->name('followups');
+    Route::get('/analytics', [Tasks\TaskAnalyticsController::class, 'index'])->name('analytics');
+
+    Route::get('/settings', [Tasks\TaskSettingsController::class, 'index'])->name('settings.index');
+    Route::put('/settings/config', [Tasks\TaskSettingsController::class, 'updateConfig'])->name('settings.config');
+    Route::post('/settings/boards', [Tasks\TaskSettingsController::class, 'storeBoard'])->name('settings.boards.store');
+    Route::delete('/settings/boards/{board}', [Tasks\TaskSettingsController::class, 'destroyBoard'])->name('settings.boards.destroy');
+
+    Route::post('/', [Tasks\TaskController::class, 'store'])->name('store');
+    Route::get('/{task}', [Tasks\TaskController::class, 'show'])->whereNumber('task')->name('show');
+    Route::put('/{task}', [Tasks\TaskController::class, 'update'])->whereNumber('task')->name('update');
+    Route::patch('/{task}/move', [Tasks\TaskController::class, 'moveStatus'])->whereNumber('task')->name('move');
+    Route::delete('/{task}', [Tasks\TaskController::class, 'destroy'])->whereNumber('task')->name('destroy');
+
+    Route::post('/{task}/checklists', [Tasks\TaskController::class, 'storeChecklist'])->whereNumber('task')->name('checklists.store');
+    Route::patch('/{task}/checklists/{checklist}/toggle', [Tasks\TaskController::class, 'toggleChecklist'])->whereNumber('task')->whereNumber('checklist')->name('checklists.toggle');
+    Route::delete('/{task}/checklists/{checklist}', [Tasks\TaskController::class, 'destroyChecklist'])->whereNumber('task')->whereNumber('checklist')->name('checklists.destroy');
+
+    Route::post('/{task}/followups', [Tasks\TaskFollowupController::class, 'store'])->whereNumber('task')->name('followups.store');
+    Route::delete('/{task}/followups/{followup}', [Tasks\TaskFollowupController::class, 'destroy'])->whereNumber('task')->whereNumber('followup')->name('followups.destroy');
+
+    Route::post('/{task}/attachments', [Tasks\TaskController::class, 'uploadAttachment'])->whereNumber('task')->name('attachments.store');
+    Route::get('/{task}/attachments/{attachment}/download', [Tasks\TaskController::class, 'downloadAttachment'])->whereNumber('task')->whereNumber('attachment')->name('attachments.download');
+    Route::delete('/{task}/attachments/{attachment}', [Tasks\TaskController::class, 'destroyAttachment'])->whereNumber('task')->whereNumber('attachment')->name('attachments.destroy');
+});
+
+Route::middleware(['auth', 'active', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/', [Admin\DashboardController::class, 'index'])->name('dashboard');
+    Route::resource('users', Admin\UserController::class)->except(['show', 'destroy']);
+    Route::resource('groups', Admin\GroupController::class)->except(['show']);
+});
+
 Route::middleware(['auth', 'active', 'super'])->prefix('admin')->name('admin.')->group(function () {
     Route::delete('users/{user}', [Admin\UserController::class, 'destroy'])->name('users.destroy');
     Route::post('users/{user}/impersonate', [ImpersonationController::class, 'start'])->name('users.impersonate');
 
     Route::get('activity', [Admin\ActivityController::class, 'index'])->name('activity.index');
-
     Route::get('trash', [Admin\TrashController::class, 'index'])->name('trash.index');
     Route::delete('trash', [Admin\TrashController::class, 'empty'])->name('trash.empty');
     Route::post('trash/{type}/{id}/restore', [Admin\TrashController::class, 'restore'])
@@ -83,4 +287,15 @@ Route::middleware(['auth', 'active', 'super'])->prefix('admin')->name('admin.')-
     Route::get('icons', [Admin\IconManageController::class, 'index'])->name('icons.index');
     Route::put('icons/{icon}', [Admin\IconManageController::class, 'update'])->name('icons.update');
     Route::delete('icons/{icon}', [Admin\IconManageController::class, 'destroy'])->name('icons.destroy');
+
+    Route::get('languages', [Admin\LanguageController::class, 'index'])->name('languages.index');
+    Route::post('languages', [Admin\LanguageController::class, 'store'])->name('languages.store');
+    Route::patch('languages/{language}', [Admin\LanguageController::class, 'update'])->name('languages.update');
+    Route::post('languages/{language}/default', [Admin\LanguageController::class, 'setDefault'])->name('languages.default');
+    Route::delete('languages/{language}', [Admin\LanguageController::class, 'destroy'])->name('languages.destroy');
+
+    Route::get('translations', [Admin\TranslationController::class, 'index'])->name('translations.index');
+    Route::post('translations', [Admin\TranslationController::class, 'update'])->name('translations.update');
+    Route::get('translations/export/{code}', [Admin\TranslationController::class, 'export'])->name('translations.export');
+    Route::post('translations/import/{code}', [Admin\TranslationController::class, 'import'])->name('translations.import');
 });

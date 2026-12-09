@@ -3,40 +3,63 @@
 namespace App\Http\Controllers;
 
 use App\Models\Folder;
-use App\Models\StoredFile;
+use App\Models\Setting;
+use App\Services\SearchEngine;
 use Illuminate\Http\Request;
 
+/**
+ * Handles general smart search and dedicated in-file content search.
+ */
 class SearchController extends Controller
 {
-    /**
-     * /search?q=فاتورة&icon_id=5&ext=pdf
-     * البحث في اسم الملف ومحتواه، والنتايج متفلترة على صلاحيات المستخدم.
-     */
-    public function index(Request $request)
+    public function index(Request $request, SearchEngine $engine)
     {
-        $user   = $request->user();
-        $q      = trim((string) $request->query('q'));
+        $user = $request->user();
+        $q = trim((string) $request->query('q', ''));
         $iconId = $request->query('icon_id');
-        $ext    = $request->query('ext');
-        $like   = '%' . addcslashes($q, '%_\\') . '%';
+        $ext = $request->query('ext');
+        $sensitivity = $request->query('sensitivity', Setting::searchSensitivity());
 
-        $files = StoredFile::visibleTo($user)
-            ->with(['icon', 'folder'])
-            ->when($q !== '', fn ($query) => $query->where(function ($w) use ($like) {
-                $w->where('name', 'like', $like)->orWhere('content_text', 'like', $like);
-            }))
-            ->when($iconId, fn ($query) => $query->where('icon_id', $iconId))
-            ->when($ext, fn ($query) => $query->where('extension', $ext))
-            ->latest()
-            ->paginate(30)
-            ->withQueryString();
+        $result = $engine->searchAll($user, $q, [
+            'icon_id'     => $iconId,
+            'ext'         => $ext,
+            'sensitivity' => $sensitivity,
+        ]);
 
-        $folders = Folder::visibleTo($user)
-            ->with('icon')
-            ->when($q !== '', fn ($query) => $query->where('name', 'like', $like))
-            ->when($iconId, fn ($query) => $query->where('icon_id', $iconId))
-            ->limit(20)->get();
+        return view('search.index', [
+            'folders'     => $result['folders'],
+            'files'       => $result['files'],
+            'q'           => $q,
+            'iconId'      => $iconId,
+            'ext'         => $ext,
+            'sensitivity' => $result['sensitivity'],
+        ]);
+    }
 
-        return view('search.index', compact('files', 'folders', 'q', 'iconId'));
+    public function content(Request $request, SearchEngine $engine)
+    {
+        $user = $request->user();
+        $q = trim((string) $request->query('q', ''));
+        $ext = $request->query('ext');
+        $folderId = $request->query('folder_id');
+        $sensitivity = $request->query('sensitivity', Setting::searchSensitivity());
+
+        $result = $engine->searchContent($user, $q, [
+            'ext'         => $ext,
+            'folder_id'   => $folderId,
+            'sensitivity' => $sensitivity,
+        ]);
+
+        $folders = Folder::visibleTo($user)->orderBy('name')->get(['id', 'name', 'name_en']);
+
+        return view('search.content', [
+            'results'     => $result['results'],
+            'stats'       => $result['stats'],
+            'q'           => $q,
+            'ext'         => $ext,
+            'folderId'    => $folderId,
+            'sensitivity' => $result['sensitivity'],
+            'folders'     => $folders,
+        ]);
     }
 }
