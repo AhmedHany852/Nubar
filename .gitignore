@@ -25,3 +25,8 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+.htaccess
+Nubar System.zip
+db.sql
+default.php
