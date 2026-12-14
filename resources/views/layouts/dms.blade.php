@@ -49,21 +49,40 @@
             opacity: 1;
             text-align: start;
         }
-        [dir="rtl"] .dms-input,
-        [dir="rtl"] .dms-select,
-        [dir="rtl"] .dms-input::placeholder {
+        html[dir="rtl"] .dms-input:not([dir="ltr"]),
+        html[dir="rtl"] .dms-input:not([dir="ltr"])::placeholder,
+        [dir="rtl"] .dms-input:not([dir="ltr"]),
+        [dir="rtl"] .dms-input:not([dir="ltr"])::placeholder {
             text-align: right;
         }
-        [dir="ltr"] .dms-input,
-        [dir="ltr"] .dms-select,
-        [dir="ltr"] .dms-input::placeholder {
+        html[dir="rtl"] .dms-select:not([dir="ltr"]),
+        [dir="rtl"] .dms-select:not([dir="ltr"]) {
+            direction: rtl;
+            text-align: right;
+            text-align-last: right;
+        }
+        html[dir="ltr"] .dms-input,
+        html[dir="ltr"] .dms-input::placeholder,
+        html[dir="rtl"] .dms-input[dir="ltr"],
+        html[dir="rtl"] .dms-input[dir="ltr"]::placeholder,
+        .dms-input[dir="ltr"],
+        .dms-input[dir="ltr"]::placeholder {
+            direction: ltr;
             text-align: left;
+        }
+        html[dir="ltr"] .dms-select,
+        html[dir="rtl"] .dms-select[dir="ltr"],
+        .dms-select[dir="ltr"] {
+            direction: ltr;
+            text-align: left;
+            text-align-last: left;
         }
         .dms-select:required:invalid {
             color: #94a3b8;
         }
         .dms-select option {
             color: #0f172a;
+            text-align: start;
         }
         .dms-select option[value=""] {
             color: #94a3b8;
@@ -82,8 +101,17 @@
             background-size: 1.15rem 1.15rem;
             background-position: right 0.65rem center;
         }
-        [dir="rtl"] .dms-select {
+        html[dir="rtl"] .dms-select:not([dir="ltr"]),
+        [dir="rtl"] .dms-select:not([dir="ltr"]) {
+            padding-right: 0.75rem;
+            padding-left: 2.25rem;
             background-position: left 0.65rem center;
+        }
+        html[dir="rtl"] .dms-select[dir="ltr"],
+        .dms-select[dir="ltr"] {
+            padding-left: 0.75rem;
+            padding-right: 2.25rem;
+            background-position: right 0.65rem center;
         }
         [dir="rtl"] input[type="date"].dms-input {
             text-align: right;

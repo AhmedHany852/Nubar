@@ -202,34 +202,17 @@ class HrLeaveAdvanceController extends Controller
             }
         }
 
-        $installments = in_array($data['type'], ['advance', 'lab_test'], true) && $employeeTotal > 0
-            ? max(1, (int) ($data['installments_count'] ?? 1))
+        $installments = $employeeTotal > 0
+            ? min(36, max(1, (int) ($data['installments_count'] ?? 1)))
             : 1;
 
-        $customEmpParts = null;
-        $rawCustom = array_values((array) ($data['installment_amounts'] ?? []));
-        if ($installments >= 1 && $employeeTotal > 0 && count($rawCustom) >= $installments) {
-            $sliced = array_slice($rawCustom, 0, $installments);
-            $allNumeric = collect($sliced)->every(fn ($v) => $v !== null && $v !== '' && is_numeric($v));
-            if ($allNumeric) {
-                $parsed = array_map(fn ($v) => round(max(0.0, (float) $v), 2), $sliced);
-                $customSum = round(array_sum($parsed), 2);
-                if (abs($customSum - $employeeTotal) > 0.02) {
-                    return back()
-                        ->withErrors([
-                            'installment_amounts' => __(
-                                'مجموع مبالغ الأقساط يجب أن يساوي إجمالي المبلغ المخصوم من الموظف (:total)',
-                                ['total' => number_format($employeeTotal, 2)]
-                            ),
-                        ])
-                        ->withInput();
-                }
-                if ($customSum !== $employeeTotal && $installments > 0) {
-                    $prefixSum = array_sum(array_slice($parsed, 0, $installments - 1));
-                    $parsed[$installments - 1] = round(max(0.0, $employeeTotal - $prefixSum), 2);
-                }
-                $customEmpParts = $parsed;
-            }
+        [$customEmpParts, $validationError] = $this->parseCustomInstallments(
+            (array) ($data['installment_amounts'] ?? []),
+            $installments,
+            $employeeTotal
+        );
+        if ($validationError !== null) {
+            return back()->withErrors(['installment_amounts' => $validationError])->withInput();
         }
 
         $baseEmpPart = round($employeeTotal / $installments, 2);
@@ -241,10 +224,12 @@ class HrLeaveAdvanceController extends Controller
             && Schema::hasColumn('hr_advances', 'total_cost')
             && Schema::hasColumn('hr_advances', 'deduction_mode');
 
+        $cleanBaseReason = $this->stripInstallmentSuffix($resolvedReason);
+
         $createdFirst = null;
         DB::transaction(function () use (
             $data,
-            $resolvedReason,
+            $cleanBaseReason,
             $installments,
             $totalCost,
             $employeeTotal,
@@ -283,7 +268,7 @@ class HrLeaveAdvanceController extends Controller
                 $accCost += $partCost;
 
                 $targetMonth = (clone $startMonth)->addMonths($i - 1)->format('Y-m');
-                $reasonText = $resolvedReason;
+                $reasonText = $cleanBaseReason;
                 if ($installments > 1) {
                     $suffix = __('قسط') . ' ' . $i . '/' . $installments;
                     $reasonText = $reasonText !== '' ? ($reasonText . ' — ' . $suffix) : $suffix;
@@ -330,21 +315,24 @@ class HrLeaveAdvanceController extends Controller
         abort_if($advance->status === 'settled', 422, __('لا يمكن تعديل حركة تمت تسويتها في مسير رواتب مدفوع.'));
 
         $data = $request->validate([
-            'employee_id'         => 'required|exists:hr_employees,id',
-            'request_date'        => 'required|date',
-            'payroll_month'       => ['required', 'regex:/^\d{4}-\d{2}$/'],
-            'type'                => 'required|in:advance,lab_test,bonus,deduction',
-            'amount'              => 'nullable|numeric|min:0.01|max:99999999.99',
-            'lab_test_names'      => 'nullable|array|max:30',
-            'lab_test_names.*'    => 'nullable|string|max:120',
-            'lab_test_prices'     => 'nullable|array|max:30',
-            'lab_test_prices.*'   => 'nullable|numeric|min:0|max:99999999.99',
-            'deduction_mode'      => 'nullable|in:company,full,excess,fixed_employee,percentage',
-            'split_value'         => 'nullable|numeric|min:0|max:99999999.99',
-            'emp_deduction_total' => 'nullable|numeric|min:0|max:99999999.99',
-            'partner_name'        => 'nullable|string|max:150',
-            'reference_no'        => 'nullable|string|max:80',
-            'reason'              => 'nullable|string|max:255',
+            'employee_id'           => 'required|exists:hr_employees,id',
+            'request_date'          => 'required|date',
+            'payroll_month'         => ['required', 'regex:/^\d{4}-\d{2}$/'],
+            'type'                  => 'required|in:advance,lab_test,bonus,deduction',
+            'amount'                => 'nullable|numeric|min:0.01|max:99999999.99',
+            'lab_test_names'        => 'nullable|array|max:30',
+            'lab_test_names.*'      => 'nullable|string|max:120',
+            'lab_test_prices'       => 'nullable|array|max:30',
+            'lab_test_prices.*'     => 'nullable|numeric|min:0|max:99999999.99',
+            'deduction_mode'        => 'nullable|in:company,full,excess,fixed_employee,percentage',
+            'split_value'           => 'nullable|numeric|min:0|max:99999999.99',
+            'emp_deduction_total'   => 'nullable|numeric|min:0|max:99999999.99',
+            'installments_count'    => 'nullable|integer|min:1|max:36',
+            'installment_amounts'   => 'nullable|array|max:36',
+            'installment_amounts.*' => 'nullable|numeric|min:0|max:99999999.99',
+            'partner_name'          => 'nullable|string|max:150',
+            'reference_no'          => 'nullable|string|max:80',
+            'reason'                => 'nullable|string|max:255',
         ]);
 
         [$totalCost, $resolvedReason] = $this->resolveAdvanceTotalAndReason($data);
@@ -375,29 +363,131 @@ class HrLeaveAdvanceController extends Controller
             }
         }
 
-        $payload = [
-            'employee_id'   => $data['employee_id'],
-            'request_date'  => $data['request_date'],
-            'payroll_month' => $data['payroll_month'],
-            'type'          => $data['type'],
-            'amount'        => $employeeTotal,
-            'reason'        => $resolvedReason !== '' ? mb_substr($resolvedReason, 0, 255) : null,
-            'partner_name'  => filled($data['partner_name'] ?? null) ? trim($data['partner_name']) : null,
-            'reference_no'  => filled($data['reference_no'] ?? null) ? trim($data['reference_no']) : null,
-        ];
+        $installments = $employeeTotal > 0
+            ? min(36, max(1, (int) ($data['installments_count'] ?? 1)))
+            : 1;
 
-        if (Schema::hasColumn('hr_advances', 'company_share') && Schema::hasColumn('hr_advances', 'total_cost')) {
-            $payload['total_cost'] = $totalCost;
-            $payload['company_share'] = $companyTotal;
-            $payload['deduction_mode'] = $mode;
-            $payload['split_value'] = $splitVal;
+        [$customEmpParts, $validationError] = $this->parseCustomInstallments(
+            (array) ($data['installment_amounts'] ?? []),
+            $installments,
+            $employeeTotal
+        );
+        if ($validationError !== null) {
+            return back()->withErrors(['installment_amounts' => $validationError])->withInput();
         }
 
-        $advance->update($payload);
+        $hasSplitCols = Schema::hasColumn('hr_advances', 'company_share')
+            && Schema::hasColumn('hr_advances', 'total_cost')
+            && Schema::hasColumn('hr_advances', 'deduction_mode');
+
+        if ($installments === 1) {
+            $payload = [
+                'employee_id'   => $data['employee_id'],
+                'request_date'  => $data['request_date'],
+                'payroll_month' => $data['payroll_month'],
+                'type'          => $data['type'],
+                'amount'        => $employeeTotal,
+                'reason'        => $resolvedReason !== '' ? mb_substr($resolvedReason, 0, 255) : null,
+                'partner_name'  => filled($data['partner_name'] ?? null) ? trim($data['partner_name']) : null,
+                'reference_no'  => filled($data['reference_no'] ?? null) ? trim($data['reference_no']) : null,
+            ];
+
+            if ($hasSplitCols) {
+                $payload['total_cost'] = $totalCost;
+                $payload['company_share'] = $companyTotal;
+                $payload['deduction_mode'] = $mode;
+                $payload['split_value'] = $splitVal;
+            }
+
+            $advance->update($payload);
+            ActivityLog::record('hr_advance_saved', $advance, ['name' => $advance->employee?->name]);
+
+            return back()->with('success', __('تم تحديث الحركة بنجاح'));
+        }
+
+        $cleanBaseReason = $this->stripInstallmentSuffix($resolvedReason);
+        $baseEmpPart = round($employeeTotal / $installments, 2);
+        $baseCompPart = round($companyTotal / $installments, 2);
+        $baseCostPart = round($totalCost / $installments, 2);
+        $startMonth = Carbon::createFromFormat('Y-m', $data['payroll_month'])->startOfMonth();
+        $groupCode = $advance->installment_group ?: strtoupper(Str::random(10));
+
+        DB::transaction(function () use (
+            $advance,
+            $data,
+            $cleanBaseReason,
+            $installments,
+            $totalCost,
+            $employeeTotal,
+            $companyTotal,
+            $customEmpParts,
+            $baseEmpPart,
+            $baseCompPart,
+            $baseCostPart,
+            $mode,
+            $splitVal,
+            $startMonth,
+            $groupCode,
+            $hasSplitCols,
+            $request
+        ) {
+            $accEmp = 0.0;
+            $accComp = 0.0;
+            $accCost = 0.0;
+
+            for ($i = 1; $i <= $installments; $i++) {
+                if ($customEmpParts !== null) {
+                    $partEmp = $customEmpParts[$i - 1];
+                    $partComp = $i === $installments
+                        ? round(max(0.0, $companyTotal - $accComp), 2)
+                        : ($employeeTotal > 0 ? round($companyTotal * ($partEmp / $employeeTotal), 2) : $baseCompPart);
+                    $partCost = round($partEmp + $partComp, 2);
+                } else {
+                    $partEmp = $i === $installments ? round($employeeTotal - $accEmp, 2) : $baseEmpPart;
+                    $partComp = $i === $installments ? round($companyTotal - $accComp, 2) : $baseCompPart;
+                    $partCost = $i === $installments ? round($totalCost - $accCost, 2) : $baseCostPart;
+                }
+
+                $accEmp += $partEmp;
+                $accComp += $partComp;
+                $accCost += $partCost;
+
+                $targetMonth = (clone $startMonth)->addMonths($i - 1)->format('Y-m');
+                $suffix = __('قسط') . ' ' . $i . '/' . $installments;
+                $reasonText = $cleanBaseReason !== '' ? ($cleanBaseReason . ' — ' . $suffix) : $suffix;
+
+                $payload = [
+                    'employee_id'       => $data['employee_id'],
+                    'request_date'      => $data['request_date'],
+                    'payroll_month'     => $targetMonth,
+                    'type'              => $data['type'],
+                    'amount'            => $partEmp,
+                    'reason'            => mb_substr($reasonText, 0, 255),
+                    'partner_name'      => filled($data['partner_name'] ?? null) ? trim($data['partner_name']) : null,
+                    'reference_no'      => filled($data['reference_no'] ?? null) ? trim($data['reference_no']) : null,
+                    'installment_group' => $groupCode,
+                ];
+
+                if ($hasSplitCols) {
+                    $payload['total_cost'] = $partCost;
+                    $payload['company_share'] = $partComp;
+                    $payload['deduction_mode'] = $mode;
+                    $payload['split_value'] = $splitVal;
+                }
+
+                if ($i === 1) {
+                    $advance->update($payload);
+                } else {
+                    $payload['status'] = 'approved';
+                    $payload['created_by'] = $request->user()->id;
+                    HrAdvance::create($payload);
+                }
+            }
+        });
 
         ActivityLog::record('hr_advance_saved', $advance, ['name' => $advance->employee?->name]);
 
-        return back()->with('success', __('تم تحديث الحركة بنجاح'));
+        return back()->with('success', __('تم تقسيط الحركة وحفظها على :count شهور بنجاح', ['count' => $installments]));
     }
 
     public function destroyAdvance(HrAdvance $advance)
@@ -406,6 +496,44 @@ class HrLeaveAdvanceController extends Controller
         $advance->delete();
 
         return back()->with('success', __('تم حذف الحركة'));
+    }
+
+    private function parseCustomInstallments(array $rawCustom, int $installments, float $targetTotal): array
+    {
+        $rawList = array_values($rawCustom);
+        if ($installments < 1 || $targetTotal <= 0 || count($rawList) < $installments) {
+            return [null, null];
+        }
+
+        $sliced = array_slice($rawList, 0, $installments);
+        $allNumeric = collect($sliced)->every(fn ($v) => $v !== null && $v !== '' && is_numeric($v));
+        if (!$allNumeric) {
+            return [null, null];
+        }
+
+        $parsed = array_map(fn ($v) => round(max(0.0, (float) $v), 2), $sliced);
+        $customSum = round(array_sum($parsed), 2);
+        if (abs($customSum - $targetTotal) > 0.02) {
+            return [
+                null,
+                __(
+                    'مجموع مبالغ الأقساط يجب أن يساوي إجمالي المبلغ المخصوم من الموظف (:total)',
+                    ['total' => number_format($targetTotal, 2)]
+                ),
+            ];
+        }
+
+        if ($customSum !== $targetTotal && $installments > 0) {
+            $prefixSum = array_sum(array_slice($parsed, 0, $installments - 1));
+            $parsed[$installments - 1] = round(max(0.0, $targetTotal - $prefixSum), 2);
+        }
+
+        return [$parsed, null];
+    }
+
+    private function stripInstallmentSuffix(string $text): string
+    {
+        return trim((string) (preg_replace('/\s*—\s*(?:قسط|Installment)\s+\d+\/\d+\s*$/u', '', $text) ?? $text));
     }
 
     private function resolveAdvanceTotalAndReason(array $data): array

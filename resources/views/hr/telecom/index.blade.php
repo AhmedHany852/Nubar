@@ -20,7 +20,7 @@
         billAction: '{{ route('hr.telecom.bills.single') }}',
         billMethod: 'POST',
         lf: {
-            id: null, employee_id: '{{ $employees->first()?->id ?? '' }}',
+            id: null, employee_id: '{{ (string) ($employees->first()?->id ?? $allEmployees->first()?->id ?? '') }}',
             mobile_number: '', carrier: @js($defaultCarrier),
             deduction_mode: @js($defaultMode),
             plan_limit: {{ $defaultLimit }},
@@ -28,7 +28,7 @@
         },
         sf: {
             line_id: '',
-            employee_id: '{{ $allEmployees->first()?->id ?? '' }}',
+            employee_id: '{{ (string) ($employees->first()?->id ?? $allEmployees->first()?->id ?? '') }}',
             mobile_number: '',
             carrier: @js($defaultCarrier),
             deduction_mode: @js($defaultMode),
@@ -38,6 +38,8 @@
             payroll_month: @js($month),
             bill_date: @js(now()->toDateString()),
             invoice_number: '',
+            installments_count: 1,
+            installment_amounts: [],
             notes: ''
         },
         linesMap: @js($lines->mapWithKeys(fn ($l) => [
@@ -54,7 +56,7 @@
             this.billMethod = 'POST';
             this.sf = {
                 line_id: '',
-                employee_id: '{{ $allEmployees->first()?->id ?? '' }}',
+                employee_id: '{{ (string) ($employees->first()?->id ?? $allEmployees->first()?->id ?? '') }}',
                 mobile_number: '',
                 carrier: @js($defaultCarrier),
                 deduction_mode: @js($defaultMode),
@@ -64,17 +66,22 @@
                 payroll_month: @js($month),
                 bill_date: @js(now()->toDateString()),
                 invoice_number: '',
+                installments_count: 1,
+                installment_amounts: [],
                 notes: ''
             };
             if (lineId) {
                 this.pickQuickLine(String(lineId));
+            } else {
+                this.rebuildBillInstallments();
             }
             this.singleModal = true;
         },
         openEditBill(payload) {
             this.billAction = payload.update_url;
             this.billMethod = 'PUT';
-            this.sf = { ...payload };
+            this.sf = { ...payload, installments_count: 1, installment_amounts: [] };
+            this.rebuildBillInstallments();
             this.singleModal = true;
         },
         pickQuickLine(lineId) {
@@ -94,6 +101,7 @@
             const v = Number(this.sf.split_value || 0);
             if (!this.sf.bill_amount || b <= 0) {
                 this.sf.emp_override = '';
+                this.rebuildBillInstallments();
                 return;
             }
             if (this.sf.deduction_mode === 'company') {
@@ -108,6 +116,62 @@
             } else {
                 this.sf.emp_override = b.toFixed(2);
             }
+            this.rebuildBillInstallments();
+        },
+        billInstallmentTargetTotal() {
+            const emp = Number(this.sf.emp_override || 0);
+            const raw = emp > 0 ? emp : Number(this.sf.bill_amount || 0);
+            return Math.max(0, Math.round(raw * 100) / 100);
+        },
+        rebuildBillInstallments() {
+            const n = Math.min(36, Math.max(1, parseInt(this.sf.installments_count || 1, 10) || 1));
+            const total = this.billInstallmentTargetTotal();
+            if (total <= 0) {
+                this.sf.installment_amounts = [];
+                return;
+            }
+            const base = Math.round((total / n) * 100) / 100;
+            const list = [];
+            let acc = 0;
+            for (let i = 1; i <= n; i++) {
+                const val = i === n ? Math.max(0, Math.round((total - acc) * 100) / 100) : base;
+                acc = Math.round((acc + val) * 100) / 100;
+                list.push(val.toFixed(2));
+            }
+            this.sf.installment_amounts = list;
+        },
+        onBillInstallmentEdit(idx) {
+            if (!this.sf.installment_amounts || this.sf.installment_amounts.length !== 2) return;
+            const total = this.billInstallmentTargetTotal();
+            const val = Number(this.sf.installment_amounts[idx]);
+            if (Number.isNaN(val) || val < 0 || val > total) return;
+            const otherIdx = idx === 0 ? 1 : 0;
+            this.sf.installment_amounts[otherIdx] = Math.max(0, Math.round((total - val) * 100) / 100).toFixed(2);
+        },
+        billInstallmentsSum() {
+            const list = this.sf.installment_amounts || [];
+            return Math.round(list.reduce((s, v) => s + (Number(v) || 0), 0) * 100) / 100;
+        },
+        billInstallmentsMatched() {
+            const list = this.sf.installment_amounts || [];
+            if (list.length <= 1) return true;
+            const total = this.billInstallmentTargetTotal();
+            if (total <= 0) return true;
+            return Math.abs(this.billInstallmentsSum() - total) <= 0.02;
+        },
+        billInstallmentPct(amt) {
+            const total = this.billInstallmentTargetTotal();
+            if (total <= 0) {
+                return (this.sf.installment_amounts || []).length === 1 ? '100%' : '0%';
+            }
+            const pct = (Number(amt || 0) / total) * 100;
+            return (Math.round(pct * 10) / 10) + '%';
+        },
+        billInstallmentMonthLabel(idx) {
+            const m = String(this.sf.payroll_month || '').match(/^(\d{4})-(\d{2})$/);
+            if (!m) return '';
+            const d = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1 + idx, 1);
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
         },
         sfCompShare() {
             const b = Number(this.sf.bill_amount || 0);
@@ -119,7 +183,7 @@
             this.lineAction = '{{ route('hr.telecom.lines.store') }}';
             this.lineMethod = 'POST';
             this.lf = {
-                id: null, employee_id: '{{ $employees->first()?->id ?? '' }}',
+                id: null, employee_id: '{{ (string) ($employees->first()?->id ?? $allEmployees->first()?->id ?? '') }}',
                 mobile_number: '', carrier: @js($defaultCarrier),
                 deduction_mode: @js($defaultMode),
                 plan_limit: {{ $defaultLimit }},
@@ -170,23 +234,23 @@
     </div>
 
     {{-- Filters --}}
-    <form method="GET" action="{{ $formActionRoute }}" class="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div>
+    <form method="GET" action="{{ $formActionRoute }}" class="grid grid-cols-1 items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-12">
+        <div class="min-w-0 lg:col-span-2">
             <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('شهر الراتب') }}</label>
-            <input type="month" name="payroll_month" value="{{ $month }}" class="dms-input h-9 w-auto">
+            <input type="month" name="payroll_month" value="{{ $month }}" class="dms-input h-9 w-full">
         </div>
-        <div class="min-w-[180px] flex-1">
+        <div class="min-w-0 {{ $isTotal ? 'lg:col-span-5' : 'lg:col-span-4' }}">
             <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('الموظف') }}</label>
-            <select name="employee_id" class="dms-select h-9">
+            <select name="employee_id" class="dms-select h-9 w-full">
                 <option value="">{{ __('كل الموظفين') }}</option>
                 @foreach ($allEmployees as $emp)
                     <option value="{{ $emp->id }}" @selected(request('employee_id') == $emp->id)>{{ $emp->display_name }} ({{ $emp->employee_code }})</option>
                 @endforeach
             </select>
         </div>
-        <div class="min-w-[180px]">
+        <div class="min-w-0 {{ $isTotal ? 'lg:col-span-4' : 'lg:col-span-3' }}">
             <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('سياسة الخصم') }}</label>
-            <select name="deduction_mode" class="dms-select h-9">
+            <select name="deduction_mode" class="dms-select h-9 w-full">
                 <option value="">{{ __('كل السياسات') }}</option>
                 @foreach (\App\Models\HrEmployeeMobileLine::MODES as $mk => $ml)
                     <option value="{{ $mk }}" @selected(request('deduction_mode') === $mk)>{{ __($ml) }}</option>
@@ -194,9 +258,9 @@
             </select>
         </div>
         @if (!$isTotal)
-            <div class="min-w-[140px]">
+            <div class="min-w-0 lg:col-span-2">
                 <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('الشبكة') }}</label>
-                <select name="carrier" class="dms-select h-9">
+                <select name="carrier" class="dms-select h-9 w-full">
                     <option value="">{{ __('كل الشبكات') }}</option>
                     @foreach ($carrierOptions as $ck => $cl)
                         <option value="{{ $ck }}" @selected(request('carrier') === $ck)>{{ __($cl) }}</option>
@@ -204,8 +268,8 @@
                 </select>
             </div>
         @endif
-        <div class="self-end">
-            <button class="btn-brand h-9 rounded-lg px-4 text-xs font-semibold">{{ __('عرض') }}</button>
+        <div class="min-w-0 lg:col-span-1">
+            <button class="btn-brand h-9 w-full rounded-lg px-4 text-xs font-semibold">{{ __('عرض') }}</button>
         </div>
     </form>
 
@@ -282,6 +346,7 @@
                                 <th class="px-4 py-3 text-start">{{ $isTotal ? __('قيمة الشحن') : __('قيمة التجديد / الفاتورة') }}</th>
                                 <th class="px-4 py-3 text-start">{{ __('تتحمله الشركة') }}</th>
                                 <th class="px-4 py-3 text-start">{{ __('المخصوم من الراتب') }}</th>
+                                <th class="px-4 py-3 text-start">{{ __('الأقساط (شهور)') }}</th>
                                 <th class="px-4 py-3 text-start">{{ __('البيان / الباقة') }}</th>
                             </tr>
                         </thead>
@@ -388,6 +453,12 @@
                                                :class="mode === 'company' ? 'bg-slate-50 text-slate-400' : ''">
                                     </td>
                                     <td class="px-4 py-2.5">
+                                        <input type="number" min="1" max="36"
+                                               name="installments[{{ $line->id }}]"
+                                               value="1"
+                                               class="dms-input h-8 w-16 text-center tabular-nums">
+                                    </td>
+                                    <td class="px-4 py-2.5">
                                         <input type="text"
                                                name="row_notes[{{ $line->id }}]"
                                                placeholder="{{ $isTotal ? __('مثال: شحنة إضافية') : __('مثال: تجديد باقة') }}"
@@ -438,7 +509,7 @@
                             $linePayload = [
                                 'id'             => $line->id,
                                 'update_url'     => route('hr.telecom.lines.update', $line),
-                                'employee_id'    => $line->employee_id,
+                                'employee_id'    => (string) $line->employee_id,
                                 'mobile_number'  => $line->mobile_number,
                                 'carrier'        => $line->carrier,
                                 'deduction_mode' => $line->deduction_mode,
@@ -618,10 +689,19 @@
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('الموظف') }} *</label>
                     <select name="employee_id" x-model="lf.employee_id" required class="dms-select">
+                        <option value="">{{ $allEmployees->isEmpty() ? __('— لا يوجد موظفون مسجلون بعد —') : __('— اختر الموظف —') }}</option>
                         @foreach ($allEmployees as $emp)
-                            <option value="{{ $emp->id }}">{{ $emp->display_name }} ({{ $emp->employee_code }})</option>
+                            <option value="{{ $emp->id }}">{{ $emp->display_name }}@if ($emp->employee_code) ({{ $emp->employee_code }})@endif</option>
                         @endforeach
                     </select>
+                    @if ($allEmployees->isEmpty())
+                        <div class="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                            <span>{{ __('يجب إضافة الموظفين أولاً قبل تسجيل الخطوط.') }}</span>
+                            @if (auth()->user()->hasPermission('hr.employees'))
+                                <a href="{{ route('hr.employees.index') }}" class="shrink-0 font-bold text-brand hover:underline">{{ __('إضافة موظف') }} ←</a>
+                            @endif
+                        </div>
+                    @endif
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
@@ -662,8 +742,8 @@
                     </p>
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('ملاحظات (رقم السيارة / الاستخدام)') }}</label>
-                    <input type="text" name="notes" x-model="lf.notes" class="dms-input">
+                    <label class="mb-1 block text-xs font-semibold text-slate-700">{{ $isTotal ? __('ملاحظات (رقم السيارة / الاستخدام)') : __('ملاحظات (الباقة / الاستخدام)') }}</label>
+                    <input type="text" name="notes" x-model="lf.notes" placeholder="{{ $isTotal ? __('مثال: سيارة أ ب ج 123') : __('مثال: باقة العمل / خط خدمة العملاء') }}" class="dms-input">
                 </div>
                 <template x-if="lineMethod === 'PUT'">
                     <label class="flex items-center gap-2 text-xs">
@@ -684,6 +764,7 @@
     <div x-show="singleModal" x-cloak @keydown.escape.window="singleModal = false" @click.self="singleModal = false"
          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
         <form method="POST" :action="billAction" @click.stop
+              @submit="if (sf.installment_amounts && sf.installment_amounts.length > 1 && billInstallmentTargetTotal() > 0 && !billInstallmentsMatched()) { $event.preventDefault(); }"
               class="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
             @csrf
             <input type="hidden" name="category" value="{{ $category }}">
@@ -713,10 +794,19 @@
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('الموظف') }} *</label>
                     <select name="employee_id" x-model="sf.employee_id" required class="dms-select">
+                        <option value="">{{ $allEmployees->isEmpty() ? __('— لا يوجد موظفون مسجلون بعد —') : __('— اختر الموظف —') }}</option>
                         @foreach ($allEmployees as $emp)
-                            <option value="{{ $emp->id }}">{{ $emp->display_name }}</option>
+                            <option value="{{ $emp->id }}">{{ $emp->display_name }}@if ($emp->employee_code) ({{ $emp->employee_code }})@endif</option>
                         @endforeach
                     </select>
+                    @if ($allEmployees->isEmpty())
+                        <div class="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                            <span>{{ __('يجب إضافة الموظفين أولاً قبل تسجيل الفواتير.') }}</span>
+                            @if (auth()->user()->hasPermission('hr.employees'))
+                                <a href="{{ route('hr.employees.index') }}" class="shrink-0 font-bold text-brand hover:underline">{{ __('إضافة موظف') }} ←</a>
+                            @endif
+                        </div>
+                    @endif
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
@@ -771,21 +861,81 @@
                                x-text="sf.deduction_mode === 'company' ? @js(__('خصم الموظف')) : @js(__('المخصوم من الموظف (قابل للتعديل)'))"></label>
                         <input type="number" step="0.01" min="0" name="emp_deduction_total" x-model="sf.emp_override"
                                :readonly="sf.deduction_mode === 'company'"
+                               @input="rebuildBillInstallments()"
                                placeholder="0.00"
                                class="dms-input font-bold text-rose-700 tabular-nums"
                                :class="sf.deduction_mode === 'company' ? 'bg-slate-50 text-slate-400' : ''">
                     </div>
                 </div>
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-3 gap-3">
                     <div>
-                        <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('شهر الراتب') }} *</label>
+                        <label class="mb-1 block text-xs font-semibold text-slate-700"
+                               x-text="(Number(sf.installments_count || 1) > 1 ? @js(__('بدء التحصيل من شهر')) : @js(__('شهر الراتب'))) + ' *'"></label>
                         <input type="month" name="payroll_month" x-model="sf.payroll_month" required class="dms-input">
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('التاريخ') }} *</label>
                         <input type="date" name="bill_date" x-model="sf.bill_date" required class="dms-input">
                     </div>
+                    <div>
+                        <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('عدد الأقساط (شهور)') }}</label>
+                        <input type="number" min="1" max="36" name="installments_count" x-model="sf.installments_count"
+                               @input="rebuildBillInstallments()"
+                               @change="sf.installments_count = Math.min(36, Math.max(1, parseInt(sf.installments_count || 1, 10) || 1)); rebuildBillInstallments()"
+                               class="dms-input">
+                    </div>
                 </div>
+
+                <div x-show="sf.installment_amounts && sf.installment_amounts.length > 0 && billInstallmentTargetTotal() > 0"
+                     class="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="text-xs font-bold text-amber-950">
+                            📅 {{ __('توزيع مبالغ الأقساط') }}
+                            <span class="ms-1 font-normal text-amber-800"
+                                  x-text="'(' + (sf.installment_amounts || []).length + ' ' + ((sf.installment_amounts || []).length === 1 ? @js(__('قسط')) : @js(__('أقساط'))) + ')'"></span>
+                        </div>
+                        <button type="button" x-show="(sf.installment_amounts || []).length > 1" @click="rebuildBillInstallments()"
+                                class="rounded-md border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100">
+                            {{ __('توزيع متساوٍ') }}
+                        </button>
+                    </div>
+
+                    <div class="grid gap-2.5" :class="(sf.installment_amounts || []).length === 1 ? 'grid-cols-1' : 'grid-cols-2'">
+                        <template x-for="(amt, idx) in (sf.installment_amounts || [])" :key="idx">
+                            <div class="rounded-lg border border-amber-200/80 bg-white p-2.5">
+                                <div class="mb-1 flex items-center justify-between gap-1 text-[11px]">
+                                    <span class="font-bold text-slate-800">
+                                        {{ __('قسط') }} <span x-text="idx + 1"></span>
+                                        <span class="ms-1 font-mono text-[10px] font-normal text-slate-500" dir="ltr" x-text="billInstallmentMonthLabel(idx)"></span>
+                                    </span>
+                                    <span class="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-900 tabular-nums"
+                                          x-text="billInstallmentPct(amt)"></span>
+                                </div>
+                                <input type="number" step="0.01" min="0"
+                                       name="installment_amounts[]"
+                                       x-model="sf.installment_amounts[idx]"
+                                       :readonly="(sf.installment_amounts || []).length === 1"
+                                       @input="onBillInstallmentEdit(idx)"
+                                       class="dms-input h-9 text-sm font-bold tabular-nums"
+                                       :class="(sf.installment_amounts || []).length === 1 ? 'bg-slate-50 text-slate-700' : 'text-slate-900'">
+                            </div>
+                        </template>
+                    </div>
+
+                    <div x-show="(sf.installment_amounts || []).length > 1 && billInstallmentTargetTotal() > 0"
+                         class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] tabular-nums">
+                        <span :class="billInstallmentsMatched() ? 'font-semibold text-emerald-700' : 'font-bold text-rose-700'">
+                            {{ __('مجموع الأقساط') }}:
+                            <span x-text="billInstallmentsSum().toFixed(2)"></span> /
+                            <span x-text="billInstallmentTargetTotal().toFixed(2)"></span>
+                        </span>
+                        <span x-show="!billInstallmentsMatched()" class="font-semibold text-rose-700">
+                            {{ __('الفرق') }}:
+                            <span dir="ltr" x-text="(billInstallmentTargetTotal() - billInstallmentsSum()).toFixed(2)"></span>
+                        </span>
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('رقم الفاتورة') }}</label>
@@ -799,7 +949,9 @@
             </div>
             <div class="flex justify-end gap-2 border-t border-slate-100 bg-slate-50 px-6 py-3.5">
                 <button type="button" @click="singleModal = false" class="h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium">{{ __('إلغاء') }}</button>
-                <button class="btn-brand h-10 rounded-lg px-5 text-sm font-semibold">{{ __('حفظ') }}</button>
+                <button class="btn-brand h-10 rounded-lg px-5 text-sm font-semibold"
+                        :disabled="sf.installment_amounts && sf.installment_amounts.length > 1 && billInstallmentTargetTotal() > 0 && !billInstallmentsMatched()"
+                        :class="(sf.installment_amounts && sf.installment_amounts.length > 1 && billInstallmentTargetTotal() > 0 && !billInstallmentsMatched()) ? 'opacity-50 cursor-not-allowed' : ''">{{ __('حفظ') }}</button>
             </div>
         </form>
     </div>

@@ -27,12 +27,12 @@
         labSplitValue: {{ $labDefaultLimit }},
         labEmpOverride: '',
         canInstallment() {
-            if (this.advMethod === 'PUT') return false;
-            if (this.advType === 'advance') return true;
-            if (this.advType !== 'lab_test') return false;
-            if (this.labMode === 'company') return false;
-            if (this.advAmount !== '' && Number(this.labEmpOverride || 0) <= 0) return false;
-            return true;
+            if (this.advType === 'lab_test') {
+                if (this.labMode === 'company') return false;
+                if (this.advAmount !== '' && Number(this.labEmpOverride || 0) <= 0) return false;
+                return true;
+            }
+            return ['advance', 'deduction', 'bonus'].includes(this.advType);
         },
         addLabTestRow() {
             this.labTests.push({ name: '', price: '' });
@@ -185,13 +185,13 @@
             this.advPayrollMonth = payload.payroll_month;
             this.advReason = payload.reason || '';
             this.advInstallments = 1;
-            this.installmentAmounts = [];
             this.labTests = Array.isArray(payload.lab_tests) && payload.lab_tests.length > 0
                 ? payload.lab_tests
                 : [{ name: '', price: '' }];
             this.labMode = payload.deduction_mode || 'full';
             this.labSplitValue = payload.split_value ?? 0;
             this.labEmpOverride = payload.emp_override ?? '';
+            this.rebuildInstallments();
             this.advanceModal = true;
         }
      }"
@@ -443,10 +443,17 @@
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('الموظف') }} *</label>
                     <select name="employee_id" required class="dms-select">
+                        <option value="">{{ $employees->isEmpty() ? __('— لا يوجد موظفون مسجلون بعد —') : __('— اختر الموظف —') }}</option>
                         @foreach ($employees as $emp)
                             <option value="{{ $emp->id }}">{{ $emp->display_name }} ({{ $emp->annual_leave_balance }} {{ __('يوم') }})</option>
                         @endforeach
                     </select>
+                    @if ($employees->isEmpty() && auth()->user()->hasPermission('hr.employees'))
+                        <div class="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                            <span>{{ __('يجب إضافة الموظفين أولاً.') }}</span>
+                            <a href="{{ route('hr.employees.index') }}" class="shrink-0 font-bold text-brand hover:underline">{{ __('إضافة موظف') }} ←</a>
+                        </div>
+                    @endif
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('نوع الإجازة') }} *</label>
@@ -502,10 +509,17 @@
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('الموظف') }} *</label>
                     <select name="employee_id" x-model="advEmployeeId" required class="dms-select">
+                        <option value="">{{ $employees->isEmpty() ? __('— لا يوجد موظفون مسجلون بعد —') : __('— اختر الموظف —') }}</option>
                         @foreach ($employees as $emp)
-                            <option value="{{ $emp->id }}">{{ $emp->display_name }} ({{ $emp->employee_code }})</option>
+                            <option value="{{ $emp->id }}">{{ $emp->display_name }}@if ($emp->employee_code) ({{ $emp->employee_code }})@endif</option>
                         @endforeach
                     </select>
+                    @if ($employees->isEmpty() && auth()->user()->hasPermission('hr.employees'))
+                        <div class="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                            <span>{{ __('يجب إضافة الموظفين أولاً.') }}</span>
+                            <a href="{{ route('hr.employees.index') }}" class="shrink-0 font-bold text-brand hover:underline">{{ __('إضافة موظف') }} ←</a>
+                        </div>
+                    @endif
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -639,7 +653,7 @@
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-slate-700"
-                               x-text="(canInstallment() || advType === 'deduction') ? @js(__('بدء الخصم من شهر')) + ' *' : @js(__('شهر الراتب')) + ' *'"></label>
+                               x-text="canInstallment() ? (advType === 'bonus' ? @js(__('بدء الصرف من شهر')) : @js(__('بدء الخصم من شهر'))) + ' *' : @js(__('شهر الراتب')) + ' *'"></label>
                         <input type="month" name="payroll_month" x-model="advPayrollMonth" required class="dms-input">
                     </div>
                     <div x-show="canInstallment()">

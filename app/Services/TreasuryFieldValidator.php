@@ -36,6 +36,11 @@ class TreasuryFieldValidator
      */
     public function validateLinePayload(array $input): array
     {
+        $incClean = trim(str_replace([',', ' '], '', (string) ($input['incoming_amount'] ?? '')));
+        $outClean = trim(str_replace([',', ' '], '', (string) ($input['outgoing_amount'] ?? '')));
+        $input['incoming_amount'] = $incClean === '' ? '0' : $incClean;
+        $input['outgoing_amount'] = $outClean === '' ? '0' : $outClean;
+
         $rules = [
             'sheet_id'           => 'nullable|exists:treasury_sheets,id',
             'entry_date'         => 'required|date',
@@ -47,8 +52,8 @@ class TreasuryFieldValidator
             'receiver_name'      => 'required|string|max:150',
             'document_number'    => 'nullable|string|max:150',
             'invoice_status'     => 'nullable|in:approved,unapproved',
-            'incoming_amount'    => 'required|numeric|min:0|max:999999999999.99',
-            'outgoing_amount'    => 'required|numeric|min:0|max:999999999999.99',
+            'incoming_amount'    => 'nullable|numeric|min:0|max:999999999999.99',
+            'outgoing_amount'    => 'nullable|numeric|min:0|max:999999999999.99',
             'nubar_party_id'     => 'required|integer|exists:treasury_options,id',
             'client_party_id'    => 'required|integer|exists:treasury_options,id',
             'account_name_id'    => 'required|integer|exists:treasury_options,id',
@@ -62,9 +67,18 @@ class TreasuryFieldValidator
 
         $validated = Validator::make($input, $rules)->validate();
 
-        if ((float) $validated['incoming_amount'] <= 0 && (float) $validated['outgoing_amount'] <= 0) {
+        $validated['incoming_amount'] = round((float) ($validated['incoming_amount'] ?? 0), 2);
+        $validated['outgoing_amount'] = round((float) ($validated['outgoing_amount'] ?? 0), 2);
+
+        if ($validated['incoming_amount'] <= 0 && $validated['outgoing_amount'] <= 0) {
             throw ValidationException::withMessages([
                 'incoming_amount' => [__('يجب إدخال قيمة أكبر من صفر في خانة الوارد أو المنصرف.')],
+            ]);
+        }
+
+        if ($validated['incoming_amount'] > 0 && $validated['outgoing_amount'] > 0) {
+            throw ValidationException::withMessages([
+                'incoming_amount' => [__('لا يمكن إدخال قيمة في الوارد والمنصرف معاً في نفس السطر — أدخل أحدهما فقط واترك الآخر صفراً.')],
             ]);
         }
 
@@ -149,8 +163,10 @@ class TreasuryFieldValidator
             $data[$field] = mb_substr($val, 0, 150);
         }
 
-        $incRaw = str_replace([',', ' '], '', (string) ($row['incoming_amount'] ?? '0'));
-        $outRaw = str_replace([',', ' '], '', (string) ($row['outgoing_amount'] ?? '0'));
+        $incClean = trim(str_replace([',', ' '], '', (string) ($row['incoming_amount'] ?? '')));
+        $outClean = trim(str_replace([',', ' '], '', (string) ($row['outgoing_amount'] ?? '')));
+        $incRaw = $incClean === '' ? '0' : $incClean;
+        $outRaw = $outClean === '' ? '0' : $outClean;
         if (!is_numeric($incRaw) || !is_numeric($outRaw) || (float) $incRaw < 0 || (float) $outRaw < 0) {
             throw new \InvalidArgumentException(__('الصف :row: الوارد والمنصرف يجب أن يكونا أرقاماً موجبة.', ['row' => $rowNumber]));
         }
@@ -160,6 +176,10 @@ class TreasuryFieldValidator
 
         if ($data['incoming_amount'] <= 0 && $data['outgoing_amount'] <= 0) {
             throw new \InvalidArgumentException(__('الصف :row: يجب أن يكون الوارد أو المنصرف أكبر من صفر.', ['row' => $rowNumber]));
+        }
+
+        if ($data['incoming_amount'] > 0 && $data['outgoing_amount'] > 0) {
+            throw new \InvalidArgumentException(__('الصف :row: لا يمكن إدخال قيمة في الوارد والمنصرف معاً في نفس السطر.', ['row' => $rowNumber]));
         }
 
         $optionFields = [

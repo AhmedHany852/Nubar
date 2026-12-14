@@ -8,9 +8,11 @@ use App\Models\HrEmployee;
 use App\Models\HrEmployeeMobileLine;
 use App\Models\HrTelecomBill;
 use App\Models\Setting;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class HrTelecomController extends Controller
@@ -214,6 +216,8 @@ class HrTelecomController extends Controller
             'split_values.*'    => 'nullable|numeric|min:0|max:9999999.99',
             'emp_deductions'    => 'nullable|array',
             'emp_deductions.*'  => 'nullable|numeric|min:0|max:9999999.99',
+            'installments'      => 'nullable|array',
+            'installments.*'    => 'nullable|integer|min:1|max:36',
             'row_notes'         => 'nullable|array',
             'row_notes.*'       => 'nullable|string|max:255',
         ]);
@@ -223,8 +227,11 @@ class HrTelecomController extends Controller
         $empOverrides = $data['emp_deductions'] ?? [];
         $modeOverrides = $data['deduction_modes'] ?? [];
         $splitOverrides = $data['split_values'] ?? [];
+        $installmentsMap = $data['installments'] ?? [];
         $rowNotes = $data['row_notes'] ?? [];
         $hasBillCategory = Schema::hasColumn('hr_telecom_bills', 'category');
+        $hasGroupCol = Schema::hasColumn('hr_telecom_bills', 'installment_group');
+        $startMonth = Carbon::createFromFormat('Y-m', $data['payroll_month'])->startOfMonth();
         $saved = 0;
 
         DB::transaction(function () use (
@@ -234,9 +241,12 @@ class HrTelecomController extends Controller
             $empOverrides,
             $modeOverrides,
             $splitOverrides,
+            $installmentsMap,
             $rowNotes,
             $category,
             $hasBillCategory,
+            $hasGroupCol,
+            $startMonth,
             &$saved
         ) {
             foreach ($data['amounts'] as $lineId => $rawAmount) {
@@ -272,28 +282,56 @@ class HrTelecomController extends Controller
                 } else {
                     $calc = HrEmployeeMobileLine::computeSplit($rowMode, $rowSplit, $amount);
                 }
-                $lineCat = $line->category ?? $category;
 
-                $payload = [
-                    'employee_id'        => $line->employee_id,
-                    'mobile_line_id'     => $line->id,
-                    'mobile_number'      => $line->mobile_number,
-                    'carrier'            => $line->carrier,
-                    'payroll_month'      => $data['payroll_month'],
-                    'bill_date'          => $data['bill_date'],
-                    'invoice_number'     => filled($data['invoice_number'] ?? null) ? trim($data['invoice_number']) : null,
-                    'bill_amount'        => $amount,
-                    'company_share'      => $calc['company_share'],
-                    'employee_deduction' => $calc['employee_deduction'],
-                    'status'             => 'approved',
-                    'notes'              => filled($rowNotes[$lineId] ?? null) ? trim((string) $rowNotes[$lineId]) : null,
-                    'created_by'         => $request->user()->id,
-                ];
-                if ($hasBillCategory) {
-                    $payload['category'] = $lineCat;
+                $lineCat = $line->category ?? $category;
+                $rowInstallments = min(36, max(1, (int) ($installmentsMap[$lineId] ?? 1)));
+                $groupCode = $rowInstallments > 1 ? strtoupper(Str::random(10)) : null;
+                $baseNote = filled($rowNotes[$lineId] ?? null) ? $this->stripInstallmentSuffix((string) $rowNotes[$lineId]) : '';
+
+                $empTotal = (float) $calc['employee_deduction'];
+                $compTotal = (float) $calc['company_share'];
+                $baseEmpPart = round($empTotal / $rowInstallments, 2);
+                $baseCompPart = round($compTotal / $rowInstallments, 2);
+                $accEmp = 0.0;
+                $accComp = 0.0;
+
+                for ($i = 1; $i <= $rowInstallments; $i++) {
+                    $partEmp = $i === $rowInstallments ? round(max(0.0, $empTotal - $accEmp), 2) : $baseEmpPart;
+                    $partComp = $i === $rowInstallments ? round(max(0.0, $compTotal - $accComp), 2) : $baseCompPart;
+                    $accEmp += $partEmp;
+                    $accComp += $partComp;
+
+                    $noteText = $baseNote;
+                    if ($rowInstallments > 1) {
+                        $suffix = __('قسط') . ' ' . $i . '/' . $rowInstallments;
+                        $noteText = $noteText !== '' ? ($noteText . ' — ' . $suffix) : $suffix;
+                    }
+
+                    $payload = [
+                        'employee_id'        => $line->employee_id,
+                        'mobile_line_id'     => $line->id,
+                        'mobile_number'      => $line->mobile_number,
+                        'carrier'            => $line->carrier,
+                        'payroll_month'      => (clone $startMonth)->addMonths($i - 1)->format('Y-m'),
+                        'bill_date'          => $data['bill_date'],
+                        'invoice_number'     => filled($data['invoice_number'] ?? null) ? trim($data['invoice_number']) : null,
+                        'bill_amount'        => round($partEmp + $partComp, 2),
+                        'company_share'      => $partComp,
+                        'employee_deduction' => $partEmp,
+                        'status'             => 'approved',
+                        'notes'              => $noteText !== '' ? mb_substr($noteText, 0, 255) : null,
+                        'created_by'         => $request->user()->id,
+                    ];
+                    if ($hasBillCategory) {
+                        $payload['category'] = $lineCat;
+                    }
+                    if ($hasGroupCol && $groupCode !== null) {
+                        $payload['installment_group'] = $groupCode;
+                    }
+
+                    HrTelecomBill::create($payload);
                 }
 
-                HrTelecomBill::create($payload);
                 $saved++;
             }
         });
@@ -317,78 +355,65 @@ class HrTelecomController extends Controller
     {
         $category = $this->resolveCategory($request->input('category', 'telecom'));
         $data = $request->validate([
-            'employee_id'         => 'required|exists:hr_employees,id',
-            'mobile_number'       => 'required|string|max:30',
-            'carrier'             => 'required|in:etisalat,vodafone,orange,we,total,other',
-            'deduction_mode'      => 'nullable|in:company,full,excess,fixed_employee,percentage',
-            'payroll_month'       => ['required', 'regex:/^\d{4}-\d{2}$/'],
-            'bill_date'           => 'required|date',
-            'invoice_number'      => 'nullable|string|max:80',
-            'bill_amount'         => 'required|numeric|min:0.01|max:9999999.99',
-            'company_share'       => 'nullable|numeric|min:0|max:9999999.99',
-            'split_value'         => 'nullable|numeric|min:0|max:9999999.99',
-            'emp_deduction_total' => 'nullable|numeric|min:0|max:9999999.99',
-            'notes'               => 'nullable|string|max:255',
+            'employee_id'           => 'required|exists:hr_employees,id',
+            'mobile_number'         => 'required|string|max:30',
+            'carrier'               => 'required|in:etisalat,vodafone,orange,we,total,other',
+            'deduction_mode'        => 'nullable|in:company,full,excess,fixed_employee,percentage',
+            'payroll_month'         => ['required', 'regex:/^\d{4}-\d{2}$/'],
+            'bill_date'             => 'required|date',
+            'invoice_number'        => 'nullable|string|max:80',
+            'bill_amount'           => 'required|numeric|min:0.01|max:9999999.99',
+            'company_share'         => 'nullable|numeric|min:0|max:9999999.99',
+            'split_value'           => 'nullable|numeric|min:0|max:9999999.99',
+            'emp_deduction_total'   => 'nullable|numeric|min:0|max:9999999.99',
+            'installments_count'    => 'nullable|integer|min:1|max:36',
+            'installment_amounts'   => 'nullable|array|max:36',
+            'installment_amounts.*' => 'nullable|numeric|min:0|max:9999999.99',
+            'notes'                 => 'nullable|string|max:255',
         ]);
 
         $number = $this->normalizeIdentifier($data['mobile_number'], $category);
         $line = HrEmployeeMobileLine::where('mobile_number', $number)->first();
         $billAmount = round((float) $data['bill_amount'], 2);
-        $mode = $data['deduction_mode'] ?? 'full';
-        $splitVal = max(0.0, (float) ($data['split_value'] ?? 0));
-        $overrideRaw = $data['emp_deduction_total'] ?? null;
+        [$companyShare, $empDeduction] = $this->resolveBillSplit($data, $billAmount);
 
-        if ($mode === 'company') {
-            $companyShare = $billAmount;
-            $empDeduction = 0.0;
-        } elseif ($overrideRaw !== null && $overrideRaw !== '' && is_numeric($overrideRaw)) {
-            $empDeduction = min($billAmount, max(0.0, round((float) $overrideRaw, 2)));
-            $companyShare = round(max(0, $billAmount - $empDeduction), 2);
-        } elseif ($mode === 'percentage') {
-            $pct = min(100.0, $splitVal);
-            $empDeduction = round($billAmount * ($pct / 100.0), 2);
-            $companyShare = round(max(0, $billAmount - $empDeduction), 2);
-        } elseif ($mode === 'fixed_employee') {
-            $empDeduction = min($billAmount, round($splitVal, 2));
-            $companyShare = round(max(0, $billAmount - $empDeduction), 2);
-        } elseif ($mode === 'excess') {
-            $cap = $splitVal > 0 ? $splitVal : (float) ($data['company_share'] ?? 0);
-            $companyShare = min($billAmount, round($cap, 2));
-            $empDeduction = round(max(0, $billAmount - $companyShare), 2);
-        } else {
-            $companyShare = min($billAmount, round((float) ($data['company_share'] ?? 0), 2));
-            $empDeduction = round(max(0, $billAmount - $companyShare), 2);
+        $installments = min(36, max(1, (int) ($data['installments_count'] ?? 1)));
+        $targetTotal = $empDeduction > 0 ? $empDeduction : $billAmount;
+        [$customParts, $validationError] = $this->parseCustomInstallments(
+            (array) ($data['installment_amounts'] ?? []),
+            $installments,
+            $targetTotal
+        );
+        if ($validationError !== null) {
+            return back()->withErrors(['installment_amounts' => $validationError])->withInput();
         }
 
-        $payload = [
-            'employee_id'        => $data['employee_id'],
-            'mobile_line_id'     => $line?->id,
-            'mobile_number'      => $number,
-            'carrier'            => $data['carrier'],
-            'payroll_month'      => $data['payroll_month'],
-            'bill_date'          => $data['bill_date'],
-            'invoice_number'     => filled($data['invoice_number'] ?? null) ? trim($data['invoice_number']) : null,
-            'bill_amount'        => $billAmount,
-            'company_share'      => $companyShare,
-            'employee_deduction' => $empDeduction,
-            'status'             => 'approved',
-            'notes'              => $data['notes'] ?? null,
-            'created_by'         => $request->user()->id,
-        ];
-        if (Schema::hasColumn('hr_telecom_bills', 'category')) {
-            $payload['category'] = $line?->category ?? $category;
-        }
-
-        HrTelecomBill::create($payload);
+        $this->saveBillInstallments(
+            null,
+            $request->user()->id,
+            $data,
+            $category,
+            $line,
+            $number,
+            $billAmount,
+            $companyShare,
+            $empDeduction,
+            $installments,
+            $customParts
+        );
 
         ActivityLog::record($category === 'total_card' ? 'hr_total_card_saved' : 'hr_telecom_saved', null, [
             'name' => $number,
         ]);
 
         $route = $category === 'total_card' ? 'hr.total_cards.index' : 'hr.telecom.index';
-        $msg = $category === 'total_card'
-            ? __('تم تسجيل شحنة كارت توتال بنجاح')
-            : __('تم تسجيل فاتورة الخط بنجاح');
+        if ($installments > 1) {
+            $msg = __('تم تقسيط وحفظ الفاتورة / الشحنة على :count شهور بنجاح', ['count' => $installments]);
+        } else {
+            $msg = $category === 'total_card'
+                ? __('تم تسجيل شحنة كارت توتال بنجاح')
+                : __('تم تسجيل فاتورة الخط بنجاح');
+        }
 
         return redirect()->route($route, ['payroll_month' => $data['payroll_month']])
             ->with('success', $msg);
@@ -497,76 +522,64 @@ class HrTelecomController extends Controller
 
         $category = $this->resolveCategory($request->input('category', $bill->category ?? 'telecom'));
         $data = $request->validate([
-            'employee_id'         => 'required|exists:hr_employees,id',
-            'mobile_number'       => 'required|string|max:30',
-            'carrier'             => 'required|in:etisalat,vodafone,orange,we,total,other',
-            'deduction_mode'      => 'nullable|in:company,full,excess,fixed_employee,percentage',
-            'payroll_month'       => ['required', 'regex:/^\d{4}-\d{2}$/'],
-            'bill_date'           => 'required|date',
-            'invoice_number'      => 'nullable|string|max:80',
-            'bill_amount'         => 'required|numeric|min:0.01|max:9999999.99',
-            'company_share'       => 'nullable|numeric|min:0|max:9999999.99',
-            'split_value'         => 'nullable|numeric|min:0|max:9999999.99',
-            'emp_deduction_total' => 'nullable|numeric|min:0|max:9999999.99',
-            'notes'               => 'nullable|string|max:255',
+            'employee_id'           => 'required|exists:hr_employees,id',
+            'mobile_number'         => 'required|string|max:30',
+            'carrier'               => 'required|in:etisalat,vodafone,orange,we,total,other',
+            'deduction_mode'        => 'nullable|in:company,full,excess,fixed_employee,percentage',
+            'payroll_month'         => ['required', 'regex:/^\d{4}-\d{2}$/'],
+            'bill_date'             => 'required|date',
+            'invoice_number'        => 'nullable|string|max:80',
+            'bill_amount'           => 'required|numeric|min:0.01|max:9999999.99',
+            'company_share'         => 'nullable|numeric|min:0|max:9999999.99',
+            'split_value'           => 'nullable|numeric|min:0|max:9999999.99',
+            'emp_deduction_total'   => 'nullable|numeric|min:0|max:9999999.99',
+            'installments_count'    => 'nullable|integer|min:1|max:36',
+            'installment_amounts'   => 'nullable|array|max:36',
+            'installment_amounts.*' => 'nullable|numeric|min:0|max:9999999.99',
+            'notes'                 => 'nullable|string|max:255',
         ]);
 
         $number = $this->normalizeIdentifier($data['mobile_number'], $category);
         $line = HrEmployeeMobileLine::where('mobile_number', $number)->first();
         $billAmount = round((float) $data['bill_amount'], 2);
-        $mode = $data['deduction_mode'] ?? 'full';
-        $splitVal = max(0.0, (float) ($data['split_value'] ?? 0));
-        $overrideRaw = $data['emp_deduction_total'] ?? null;
+        [$companyShare, $empDeduction] = $this->resolveBillSplit($data, $billAmount);
 
-        if ($mode === 'company') {
-            $companyShare = $billAmount;
-            $empDeduction = 0.0;
-        } elseif ($overrideRaw !== null && $overrideRaw !== '' && is_numeric($overrideRaw)) {
-            $empDeduction = min($billAmount, max(0.0, round((float) $overrideRaw, 2)));
-            $companyShare = round(max(0, $billAmount - $empDeduction), 2);
-        } elseif ($mode === 'percentage') {
-            $pct = min(100.0, $splitVal);
-            $empDeduction = round($billAmount * ($pct / 100.0), 2);
-            $companyShare = round(max(0, $billAmount - $empDeduction), 2);
-        } elseif ($mode === 'fixed_employee') {
-            $empDeduction = min($billAmount, round($splitVal, 2));
-            $companyShare = round(max(0, $billAmount - $empDeduction), 2);
-        } elseif ($mode === 'excess') {
-            $cap = $splitVal > 0 ? $splitVal : (float) ($data['company_share'] ?? 0);
-            $companyShare = min($billAmount, round($cap, 2));
-            $empDeduction = round(max(0, $billAmount - $companyShare), 2);
-        } else {
-            $companyShare = min($billAmount, round((float) ($data['company_share'] ?? 0), 2));
-            $empDeduction = round(max(0, $billAmount - $companyShare), 2);
+        $installments = min(36, max(1, (int) ($data['installments_count'] ?? 1)));
+        $targetTotal = $empDeduction > 0 ? $empDeduction : $billAmount;
+        [$customParts, $validationError] = $this->parseCustomInstallments(
+            (array) ($data['installment_amounts'] ?? []),
+            $installments,
+            $targetTotal
+        );
+        if ($validationError !== null) {
+            return back()->withErrors(['installment_amounts' => $validationError])->withInput();
         }
 
-        $payload = [
-            'employee_id'        => $data['employee_id'],
-            'mobile_line_id'     => $line?->id ?? $bill->mobile_line_id,
-            'mobile_number'      => $number,
-            'carrier'            => $data['carrier'],
-            'payroll_month'      => $data['payroll_month'],
-            'bill_date'          => $data['bill_date'],
-            'invoice_number'     => filled($data['invoice_number'] ?? null) ? trim($data['invoice_number']) : null,
-            'bill_amount'        => $billAmount,
-            'company_share'      => $companyShare,
-            'employee_deduction' => $empDeduction,
-            'notes'              => filled($data['notes'] ?? null) ? trim($data['notes']) : null,
-        ];
-        if (Schema::hasColumn('hr_telecom_bills', 'category')) {
-            $payload['category'] = $line?->category ?? $category;
-        }
-
-        $bill->update($payload);
+        $this->saveBillInstallments(
+            $bill,
+            $request->user()->id,
+            $data,
+            $category,
+            $line,
+            $number,
+            $billAmount,
+            $companyShare,
+            $empDeduction,
+            $installments,
+            $customParts
+        );
 
         ActivityLog::record($category === 'total_card' ? 'hr_total_card_saved' : 'hr_telecom_saved', null, [
             'name' => $number,
         ]);
 
         $route = $category === 'total_card' ? 'hr.total_cards.index' : 'hr.telecom.index';
+        $msg = $installments > 1
+            ? __('تم تقسيط وحفظ الفاتورة / الشحنة على :count شهور بنجاح', ['count' => $installments])
+            : __('تم تحديث بيانات التجديد بنجاح');
 
         return redirect()->route($route, ['payroll_month' => $data['payroll_month']])
-            ->with('success', __('تم تحديث بيانات التجديد بنجاح'));
+            ->with('success', $msg);
     }
 
     public function destroyBill(HrTelecomBill $bill)
@@ -575,6 +588,201 @@ class HrTelecomController extends Controller
         $bill->delete();
 
         return back()->with('success', __('تم حذف السجل'));
+    }
+
+    private function resolveBillSplit(array $data, float $billAmount): array
+    {
+        $mode = $data['deduction_mode'] ?? 'full';
+        $splitVal = max(0.0, (float) ($data['split_value'] ?? 0));
+        $overrideRaw = $data['emp_deduction_total'] ?? null;
+
+        if ($mode === 'company') {
+            return [$billAmount, 0.0];
+        }
+        if ($overrideRaw !== null && $overrideRaw !== '' && is_numeric($overrideRaw)) {
+            $empDeduction = min($billAmount, max(0.0, round((float) $overrideRaw, 2)));
+            return [round(max(0, $billAmount - $empDeduction), 2), $empDeduction];
+        }
+        if ($mode === 'percentage') {
+            $pct = min(100.0, $splitVal);
+            $empDeduction = round($billAmount * ($pct / 100.0), 2);
+            return [round(max(0, $billAmount - $empDeduction), 2), $empDeduction];
+        }
+        if ($mode === 'fixed_employee') {
+            $empDeduction = min($billAmount, round($splitVal, 2));
+            return [round(max(0, $billAmount - $empDeduction), 2), $empDeduction];
+        }
+        if ($mode === 'excess') {
+            $cap = $splitVal > 0 ? $splitVal : (float) ($data['company_share'] ?? 0);
+            $companyShare = min($billAmount, round($cap, 2));
+            return [$companyShare, round(max(0, $billAmount - $companyShare), 2)];
+        }
+
+        $companyShare = min($billAmount, round((float) ($data['company_share'] ?? 0), 2));
+        return [$companyShare, round(max(0, $billAmount - $companyShare), 2)];
+    }
+
+    private function parseCustomInstallments(array $rawCustom, int $installments, float $targetTotal): array
+    {
+        $rawList = array_values($rawCustom);
+        if ($installments < 1 || $targetTotal <= 0 || count($rawList) < $installments) {
+            return [null, null];
+        }
+
+        $sliced = array_slice($rawList, 0, $installments);
+        $allNumeric = collect($sliced)->every(fn ($v) => $v !== null && $v !== '' && is_numeric($v));
+        if (!$allNumeric) {
+            return [null, null];
+        }
+
+        $parsed = array_map(fn ($v) => round(max(0.0, (float) $v), 2), $sliced);
+        $customSum = round(array_sum($parsed), 2);
+        if (abs($customSum - $targetTotal) > 0.02) {
+            return [
+                null,
+                __(
+                    'مجموع مبالغ الأقساط يجب أن يساوي المبلغ الإجمالي (:total)',
+                    ['total' => number_format($targetTotal, 2)]
+                ),
+            ];
+        }
+
+        if ($customSum !== $targetTotal && $installments > 0) {
+            $prefixSum = array_sum(array_slice($parsed, 0, $installments - 1));
+            $parsed[$installments - 1] = round(max(0.0, $targetTotal - $prefixSum), 2);
+        }
+
+        return [$parsed, null];
+    }
+
+    private function saveBillInstallments(
+        ?HrTelecomBill $existingBill,
+        int $userId,
+        array $data,
+        string $category,
+        ?HrEmployeeMobileLine $line,
+        string $number,
+        float $billAmount,
+        float $companyShare,
+        float $empDeduction,
+        int $installments,
+        ?array $customParts
+    ): void {
+        $hasBillCat = Schema::hasColumn('hr_telecom_bills', 'category');
+        $hasGroupCol = Schema::hasColumn('hr_telecom_bills', 'installment_group');
+        $rawNotes = filled($data['notes'] ?? null) ? trim((string) $data['notes']) : '';
+
+        if ($installments <= 1) {
+            $payload = [
+                'employee_id'        => $data['employee_id'],
+                'mobile_line_id'     => $line?->id ?? $existingBill?->mobile_line_id,
+                'mobile_number'      => $number,
+                'carrier'            => $data['carrier'],
+                'payroll_month'      => $data['payroll_month'],
+                'bill_date'          => $data['bill_date'],
+                'invoice_number'     => filled($data['invoice_number'] ?? null) ? trim($data['invoice_number']) : null,
+                'bill_amount'        => $billAmount,
+                'company_share'      => $companyShare,
+                'employee_deduction' => $empDeduction,
+                'notes'              => $rawNotes !== '' ? $rawNotes : null,
+            ];
+            if ($hasBillCat) {
+                $payload['category'] = $line?->category ?? $category;
+            }
+            if ($existingBill) {
+                $existingBill->update($payload);
+            } else {
+                $payload['status'] = 'approved';
+                $payload['created_by'] = $userId;
+                HrTelecomBill::create($payload);
+            }
+            return;
+        }
+
+        $cleanNote = $this->stripInstallmentSuffix($rawNotes);
+        $startMonth = Carbon::createFromFormat('Y-m', $data['payroll_month'])->startOfMonth();
+        $groupCode = ($existingBill?->installment_group) ?: strtoupper(Str::random(10));
+        $baseEmp = round($empDeduction / $installments, 2);
+        $baseComp = round($companyShare / $installments, 2);
+
+        DB::transaction(function () use (
+            $existingBill,
+            $userId,
+            $data,
+            $category,
+            $line,
+            $number,
+            $companyShare,
+            $empDeduction,
+            $installments,
+            $customParts,
+            $hasBillCat,
+            $hasGroupCol,
+            $cleanNote,
+            $startMonth,
+            $groupCode,
+            $baseEmp,
+            $baseComp
+        ) {
+            $accEmp = 0.0;
+            $accComp = 0.0;
+
+            for ($i = 1; $i <= $installments; $i++) {
+                if ($customParts !== null) {
+                    if ($empDeduction > 0) {
+                        $partEmp = $customParts[$i - 1];
+                        $partComp = $i === $installments
+                            ? round(max(0.0, $companyShare - $accComp), 2)
+                            : round($companyShare * ($partEmp / $empDeduction), 2);
+                    } else {
+                        $partEmp = 0.0;
+                        $partComp = $customParts[$i - 1];
+                    }
+                } else {
+                    $partEmp = $i === $installments ? round(max(0.0, $empDeduction - $accEmp), 2) : $baseEmp;
+                    $partComp = $i === $installments ? round(max(0.0, $companyShare - $accComp), 2) : $baseComp;
+                }
+
+                $accEmp += $partEmp;
+                $accComp += $partComp;
+
+                $suffix = __('قسط') . ' ' . $i . '/' . $installments;
+                $noteText = $cleanNote !== '' ? ($cleanNote . ' — ' . $suffix) : $suffix;
+
+                $payload = [
+                    'employee_id'        => $data['employee_id'],
+                    'mobile_line_id'     => $line?->id ?? $existingBill?->mobile_line_id,
+                    'mobile_number'      => $number,
+                    'carrier'            => $data['carrier'],
+                    'payroll_month'      => (clone $startMonth)->addMonths($i - 1)->format('Y-m'),
+                    'bill_date'          => $data['bill_date'],
+                    'invoice_number'     => filled($data['invoice_number'] ?? null) ? trim($data['invoice_number']) : null,
+                    'bill_amount'        => round($partEmp + $partComp, 2),
+                    'company_share'      => $partComp,
+                    'employee_deduction' => $partEmp,
+                    'notes'              => mb_substr($noteText, 0, 255),
+                ];
+                if ($hasBillCat) {
+                    $payload['category'] = $line?->category ?? $category;
+                }
+                if ($hasGroupCol) {
+                    $payload['installment_group'] = $groupCode;
+                }
+
+                if ($i === 1 && $existingBill) {
+                    $existingBill->update($payload);
+                } else {
+                    $payload['status'] = 'approved';
+                    $payload['created_by'] = $userId;
+                    HrTelecomBill::create($payload);
+                }
+            }
+        });
+    }
+
+    private function stripInstallmentSuffix(string $text): string
+    {
+        return trim((string) (preg_replace('/\s*—\s*(?:قسط|Installment)\s+\d+\/\d+\s*$/u', '', $text) ?? $text));
     }
 
     private function resolveCategory(?string $cat): string

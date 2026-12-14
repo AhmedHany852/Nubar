@@ -434,6 +434,19 @@
          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
         <form method="POST" action="{{ route('treasury.lines.store') }}" enctype="multipart/form-data"
               @click.outside="addModal = false"
+              x-data="{
+                  inc: @js(old('incoming_amount', '0')),
+                  out: @js(old('outgoing_amount', '0')),
+                  amountErr: ''
+              }"
+              @submit="
+                  if (inc === '' || inc === null) { inc = '0'; $el.querySelector('[name=incoming_amount]').value = '0'; }
+                  if (out === '' || out === null) { out = '0'; $el.querySelector('[name=outgoing_amount]').value = '0'; }
+                  if (Number(inc || 0) <= 0 && Number(out || 0) <= 0) {
+                      $event.preventDefault();
+                      amountErr = @js(__('يجب إدخال قيمة أكبر من صفر في خانة الوارد أو المنصرف.'));
+                  }
+              "
               class="flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl">
             @csrf
             <input type="hidden" name="sheet_id" value="{{ $activeSheet?->id }}">
@@ -472,20 +485,26 @@
                                    class="dms-input tabular-nums">
                         </div>
                         <div>
-                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('الوارد') }} <span class="text-rose-500">*</span></label>
-                            <input type="number" step="0.01" min="0" name="incoming_amount" value="{{ old('incoming_amount', '0') }}" required
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('الوارد') }}</label>
+                            <input type="number" step="0.01" min="0" name="incoming_amount" x-model="inc"
+                                   @focus="if (Number(inc || 0) === 0) inc = ''"
+                                   @input="amountErr = ''; if (Number(inc || 0) > 0) out = '0'"
+                                   @blur="if (inc === '' || inc === null) inc = '0'"
                                    placeholder="0.00"
-                                   oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" oninput="this.setCustomValidity('')"
                                    class="dms-input tabular-nums">
                         </div>
                         <div>
-                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('المنصرف') }} <span class="text-rose-500">*</span></label>
-                            <input type="number" step="0.01" min="0" name="outgoing_amount" value="{{ old('outgoing_amount', '0') }}" required
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('المنصرف') }}</label>
+                            <input type="number" step="0.01" min="0" name="outgoing_amount" x-model="out"
+                                   @focus="if (Number(out || 0) === 0) out = ''"
+                                   @input="amountErr = ''; if (Number(out || 0) > 0) inc = '0'"
+                                   @blur="if (out === '' || out === null) out = '0'"
                                    placeholder="0.00"
-                                   oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" oninput="this.setCustomValidity('')"
                                    class="dms-input tabular-nums">
                         </div>
                     </div>
+                    <p class="mt-1.5 text-[11px] text-slate-400">{{ __('يُدخل أحد الحقلين فقط (الوارد أو المنصرف) وتُحسب الخانة الفارغة صفراً تلقائياً.') }}</p>
+                    <p x-show="amountErr" x-text="amountErr" class="mt-1 text-xs font-semibold text-rose-600"></p>
                 </div>
 
                 {{-- Section 2: Structure & Personnel --}}
@@ -683,6 +702,15 @@
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
              @keydown.escape.window="editLine = null" @click.self="editLine = null">
             <form method="POST" :action="editLine.action" enctype="multipart/form-data"
+                  x-data="{ amountErr: '' }"
+                  @submit="
+                      if (editLine.incoming_amount === '' || editLine.incoming_amount === null) { editLine.incoming_amount = '0'; $el.querySelector('[name=incoming_amount]').value = '0'; }
+                      if (editLine.outgoing_amount === '' || editLine.outgoing_amount === null) { editLine.outgoing_amount = '0'; $el.querySelector('[name=outgoing_amount]').value = '0'; }
+                      if (Number(editLine.incoming_amount || 0) <= 0 && Number(editLine.outgoing_amount || 0) <= 0) {
+                          $event.preventDefault();
+                          amountErr = @js(__('يجب إدخال قيمة أكبر من صفر في خانة الوارد أو المنصرف.'));
+                      }
+                  "
                   class="flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl">
                 @csrf @method('PUT')
 
@@ -707,20 +735,26 @@
                                        class="dms-input tabular-nums">
                             </div>
                             <div>
-                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('الوارد') }} <span class="text-rose-500">*</span></label>
-                                <input type="number" step="0.01" min="0" name="incoming_amount" x-model="editLine.incoming_amount" required
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('الوارد') }}</label>
+                                <input type="number" step="0.01" min="0" name="incoming_amount" x-model="editLine.incoming_amount"
+                                       @focus="if (Number(editLine.incoming_amount || 0) === 0) editLine.incoming_amount = ''"
+                                       @input="amountErr = ''; if (Number(editLine.incoming_amount || 0) > 0) editLine.outgoing_amount = '0'"
+                                       @blur="if (editLine.incoming_amount === '' || editLine.incoming_amount === null) editLine.incoming_amount = '0'"
                                        placeholder="0.00"
-                                       oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" oninput="this.setCustomValidity('')"
                                        class="dms-input tabular-nums">
                             </div>
                             <div>
-                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('المنصرف') }} <span class="text-rose-500">*</span></label>
-                                <input type="number" step="0.01" min="0" name="outgoing_amount" x-model="editLine.outgoing_amount" required
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('المنصرف') }}</label>
+                                <input type="number" step="0.01" min="0" name="outgoing_amount" x-model="editLine.outgoing_amount"
+                                       @focus="if (Number(editLine.outgoing_amount || 0) === 0) editLine.outgoing_amount = ''"
+                                       @input="amountErr = ''; if (Number(editLine.outgoing_amount || 0) > 0) editLine.incoming_amount = '0'"
+                                       @blur="if (editLine.outgoing_amount === '' || editLine.outgoing_amount === null) editLine.outgoing_amount = '0'"
                                        placeholder="0.00"
-                                       oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" oninput="this.setCustomValidity('')"
                                        class="dms-input tabular-nums">
                             </div>
                         </div>
+                        <p class="mt-1.5 text-[11px] text-slate-400">{{ __('يُدخل أحد الحقلين فقط (الوارد أو المنصرف) وتُحسب الخانة الفارغة صفراً تلقائياً.') }}</p>
+                        <p x-show="amountErr" x-text="amountErr" class="mt-1 text-xs font-semibold text-rose-600"></p>
                     </div>
 
                     <div class="border-t border-slate-100 pt-5">

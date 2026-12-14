@@ -14,7 +14,7 @@ class HrTelecomBill extends Model
 
     protected $fillable = [
         'employee_id', 'category', 'mobile_line_id', 'mobile_number', 'carrier',
-        'payroll_month', 'bill_date', 'invoice_number',
+        'payroll_month', 'bill_date', 'invoice_number', 'installment_group',
         'bill_amount', 'company_share', 'employee_deduction',
         'status', 'notes', 'created_by',
     ];
