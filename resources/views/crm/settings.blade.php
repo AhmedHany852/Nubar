@@ -31,10 +31,8 @@
             </div>
         </div>
         <div class="flex justify-end">
-            @if (auth()->user()->isSuperAdmin())
+            @if (auth()->user()->hasPermission('crm.settings'))
                 <button class="btn-brand h-9 rounded-lg px-5 text-xs font-semibold">💾 {{ __('حفظ الإعدادات') }}</button>
-            @else
-                <p class="rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-500">{{ __('التعديل متاح للسوبر أدمن فقط') }}</p>
             @endif
         </div>
     </form>
@@ -52,7 +50,7 @@
                             @if ($st->is_won) <span class="ms-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700">Won</span> @endif
                             @if ($st->is_lost) <span class="ms-1 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] text-rose-700">Lost</span> @endif
                         </div>
-                        @if (auth()->user()->isSuperAdmin())
+                        @if (auth()->user()->hasPermission('crm.settings'))
                             <form method="POST" action="{{ route('crm.settings.stages.destroy', $st) }}" onsubmit="return confirm(@js(__('حذف هذه المرحلة؟')))">
                                 @csrf @method('DELETE')
                                 <button class="text-rose-600 hover:underline">{{ __('حذف') }}</button>
@@ -62,7 +60,7 @@
                 @endforeach
             </div>
 
-            @if (auth()->user()->isSuperAdmin())
+            @if (auth()->user()->hasPermission('crm.settings'))
                 <form method="POST" action="{{ route('crm.settings.stages.store') }}" class="grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
                     @csrf
                     <input type="text" name="name" required placeholder="{{ __('اسم المرحلة (عربي)') }}" class="dms-input h-9 text-xs">
@@ -91,7 +89,7 @@
                             <span class="ms-2 font-mono text-[10px] text-slate-400">{{ $prd->sku }}</span>
                             <div class="text-[11px] text-slate-500 tabular-nums">{{ number_format($prd->unit_price, 2) }} · {{ __('ضريبة') }} {{ number_format($prd->tax_rate, 0) }}%</div>
                         </div>
-                        @if (auth()->user()->isSuperAdmin())
+                        @if (auth()->user()->hasPermission('crm.settings'))
                             <form method="POST" action="{{ route('crm.settings.products.destroy', $prd) }}" onsubmit="return confirm(@js(__('حذف هذا الصنف؟')))">
                                 @csrf @method('DELETE')
                                 <button class="text-rose-600 hover:underline">{{ __('حذف') }}</button>
@@ -103,7 +101,7 @@
                 @endforelse
             </div>
 
-            @if (auth()->user()->isSuperAdmin())
+            @if (auth()->user()->hasPermission('crm.settings'))
                 <form method="POST" action="{{ route('crm.settings.products.store') }}" class="grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
                     @csrf
                     <input type="text" name="name" required placeholder="{{ __('اسم المنتج / الخدمة (عربي)') }}" class="dms-input h-9 text-xs">

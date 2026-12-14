@@ -49,8 +49,10 @@ class HomeController extends Controller
         $canCrm = $user->canAccessCrm();
         $canTasks = $user->canAccessTasks();
 
-        $accessibleFolderQuery = $isAdmin ? Folder::query() : Folder::visibleTo($user);
-        $accessibleFileQuery = $isAdmin ? StoredFile::query() : StoredFile::visibleTo($user);
+        $canManageRoot = $isAdmin || $user->hasPermission('files.root_manage');
+
+        $accessibleFolderQuery = $canManageRoot ? Folder::query() : Folder::visibleTo($user);
+        $accessibleFileQuery = $canManageRoot ? StoredFile::query() : StoredFile::visibleTo($user);
 
         $foldersCount = (clone $accessibleFolderQuery)->count();
         $filesCount = (clone $accessibleFileQuery)->count();
@@ -60,7 +62,7 @@ class HomeController extends Controller
             ? (clone $accessibleFileQuery)->inModule(StoredFile::MODULE_TREASURY)->count()
             : 0;
 
-        $topFolders = ($isAdmin
+        $topFolders = ($canManageRoot
             ? Folder::whereNull('parent_id')
             : $access->topLevelFolders($user))
             ->with('icon')
@@ -122,7 +124,7 @@ class HomeController extends Controller
         }
 
         $adminOverview = null;
-        if ($isAdmin) {
+        if ($user->hasAnyPermission(['admin.dashboard', 'admin.users', 'admin.groups'])) {
             $adminOverview = [
                 'users'        => User::count(),
                 'active_users' => User::where('is_active', true)->count(),
@@ -187,7 +189,7 @@ class HomeController extends Controller
             ];
         }
 
-        $recentActivities = $user->isSuperAdmin()
+        $recentActivities = $user->hasPermission('admin.activity')
             ? ActivityLog::with('user')->latest()->limit(6)->get()
             : collect();
 

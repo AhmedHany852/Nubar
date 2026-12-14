@@ -22,11 +22,14 @@ class AnalyticsController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        if ($user->canAccessTreasury()) {
+        if ($user->hasPermission('treasury.analytics')) {
             return redirect()->route('treasury.analytics');
         }
+        if ($user->hasPermission('files.analytics')) {
+            return redirect()->route('files.analytics');
+        }
 
-        return redirect()->route('files.analytics');
+        abort(403, __('مش مسموحلك تدخل الصفحة دي.'));
     }
 
     public function treasury(Request $request)

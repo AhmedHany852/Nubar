@@ -23,7 +23,7 @@ class CrmSettingsController extends Controller
 
     public function updateConfig(Request $request)
     {
-        abort_unless($request->user()->isSuperAdmin(), 403, __('صلاحية السوبر أدمن مطلوبة لتعديل إعدادات الـ CRM.'));
+        abort_unless($request->user()->hasPermission('crm.settings'), 403, __('صلاحية السوبر أدمن مطلوبة لتعديل إعدادات الـ CRM.'));
 
         $data = $request->validate([
             'crm_default_currency' => 'required|string|max:12',

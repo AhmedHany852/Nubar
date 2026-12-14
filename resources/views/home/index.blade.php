@@ -31,41 +31,43 @@
                 <a href="{{ route('folders.show') }}"
                    class="btn-brand inline-flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-semibold shadow-sm">
                     <span>📁</span>
-                    <span>{{ $isAdmin ? __('الملفات') : __('المشاركة معي') }}</span>
+                    <span>{{ ($isAdmin || $user->hasPermission('files.root_manage')) ? __('الملفات') : __('المشاركة معي') }}</span>
                 </a>
-                @if ($canTreasury)
+                @if ($user->hasPermission('treasury.view'))
                     <a href="{{ route('treasury.index') }}"
                        class="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                         <span>📒</span>
                         <span>{{ __('يومية الخزنة') }}</span>
                     </a>
                 @endif
-                @if ($canHr)
+                @if ($user->hasPermission('hr.payroll'))
                     <a href="{{ route('hr.payroll.index') }}"
                        class="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                         <span>💵</span>
                         <span>{{ __('مسير المرتبات') }}</span>
                     </a>
                 @endif
-                @if ($canCrm ?? false)
+                @if ($user->hasPermission('crm.deals'))
                     <a href="{{ route('crm.deals.index') }}"
                        class="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                         <span>💼</span>
                         <span>{{ __('مسار الصفقات CRM') }}</span>
                     </a>
                 @endif
-                @if ($canTasks ?? false)
+                @if ($user->hasPermission('tasks.followups'))
                     <a href="{{ route('tasks.followups') }}"
                        class="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                         <span>📋</span>
                         <span>{{ __('المهام والمتابعة') }}</span>
                     </a>
                 @endif
-                <a href="{{ route('search.content') }}"
-                   class="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                    <span>📄</span>
-                    <span>{{ __('البحث داخل الملفات') }}</span>
-                </a>
+                @if ($user->hasPermission('files.search_content'))
+                    <a href="{{ route('search.content') }}"
+                       class="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                        <span>📄</span>
+                        <span>{{ __('البحث داخل الملفات') }}</span>
+                    </a>
+                @endif
             </div>
         </div>
     </div>
@@ -170,7 +172,7 @@
             </a>
         @endif
 
-        @if ($isAdmin && $adminOverview)
+        @if ($user->hasPermission('admin.dashboard') && $adminOverview)
             <a href="{{ route('admin.dashboard') }}"
                class="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-slate-300 hover:shadow">
                 <div class="flex items-center justify-between text-xs font-semibold text-slate-500">
@@ -183,7 +185,7 @@
                     <span class="font-semibold text-brand group-hover:underline">{{ __('لوحة الإدارة') }}</span>
                 </div>
             </a>
-        @elseif (!$canTreasury && !$canHr && !($canCrm ?? false) && !($canTasks ?? false))
+        @elseif (!$canTreasury && !$canHr && !($canCrm ?? false) && !($canTasks ?? false) && $user->hasPermission('files.search_content'))
             <a href="{{ route('search.content') }}"
                class="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-slate-300 hover:shadow">
                 <div class="flex items-center justify-between text-xs font-semibold text-slate-500">
@@ -203,7 +205,7 @@
             + ($canHr && $hrOverview ? 1 : 0)
             + (($canCrm ?? false) && ($crmOverview ?? null) ? 1 : 0)
             + (($canTasks ?? false) && ($tasksOverview ?? null) ? 1 : 0)
-            + ($isAdmin && $adminOverview ? 1 : 0);
+            + ($adminOverview ? 1 : 0);
     @endphp
     <div class="grid gap-5 md:grid-cols-2 {{ $moduleCardsCount === 3 ? 'xl:grid-cols-3' : '' }}">
         {{-- Files & Archive Module Card --}}
@@ -228,10 +230,12 @@
                    class="btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold">
                     {{ __('فتح الملفات') }}
                 </a>
-                <a href="{{ route('files.analytics') }}"
-                   class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-                    📊 {{ __('إحصائيات الملفات') }}
-                </a>
+                @if ($user->hasPermission('files.analytics'))
+                    <a href="{{ route('files.analytics') }}"
+                       class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                        📊 {{ __('إحصائيات الملفات') }}
+                    </a>
+                @endif
             </div>
         </div>
 
@@ -256,18 +260,24 @@
                     </p>
                 </div>
                 <div class="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-                    <a href="{{ route('treasury.index') }}"
-                       class="btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold">
-                        📒 {{ __('يومية الخزنة') }}
-                    </a>
-                    <a href="{{ route('treasury.analytics') }}"
-                       class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-                        📈 {{ __('إحصائيات الخزنة') }}
-                    </a>
-                    <a href="{{ route('treasury.archive') }}"
-                       class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                        🗂️ {{ __('الأرشيف') }}
-                    </a>
+                    @if ($user->hasPermission('treasury.view'))
+                        <a href="{{ route('treasury.index') }}"
+                           class="btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold">
+                            📒 {{ __('يومية الخزنة') }}
+                        </a>
+                    @endif
+                    @if ($user->hasPermission('treasury.analytics'))
+                        <a href="{{ route('treasury.analytics') }}"
+                           class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                            📈 {{ __('إحصائيات الخزنة') }}
+                        </a>
+                    @endif
+                    @if ($user->hasPermission('treasury.archive'))
+                        <a href="{{ route('treasury.archive') }}"
+                           class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                            🗂️ {{ __('الأرشيف') }}
+                        </a>
+                    @endif
                 </div>
             </div>
         @endif
@@ -293,18 +303,24 @@
                     </p>
                 </div>
                 <div class="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-                    <a href="{{ route('hr.employees.index') }}"
-                       class="btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold">
-                        🧑‍💼 {{ __('الموظفون') }}
-                    </a>
-                    <a href="{{ route('hr.payroll.index') }}"
-                       class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-                        💵 {{ __('المرتبات') }}
-                    </a>
-                    <a href="{{ route('hr.analytics') }}"
-                       class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                        📈 {{ __('إحصائيات HR') }}
-                    </a>
+                    @if ($user->hasPermission('hr.employees'))
+                        <a href="{{ route('hr.employees.index') }}"
+                           class="btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold">
+                            🧑‍💼 {{ __('الموظفون') }}
+                        </a>
+                    @endif
+                    @if ($user->hasPermission('hr.payroll'))
+                        <a href="{{ route('hr.payroll.index') }}"
+                           class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                            💵 {{ __('المرتبات') }}
+                        </a>
+                    @endif
+                    @if ($user->hasPermission('hr.analytics'))
+                        <a href="{{ route('hr.analytics') }}"
+                           class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                            📈 {{ __('إحصائيات HR') }}
+                        </a>
+                    @endif
                 </div>
             </div>
         @endif
@@ -330,18 +346,24 @@
                     </p>
                 </div>
                 <div class="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-                    <a href="{{ route('crm.deals.index') }}"
-                       class="btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold">
-                        🗂️ {{ __('مسار الصفقات') }}
-                    </a>
-                    <a href="{{ route('crm.leads.index') }}"
-                       class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-                        🎯 Leads
-                    </a>
-                    <a href="{{ route('crm.analytics') }}"
-                       class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                        📈 {{ __('إحصائيات CRM') }}
-                    </a>
+                    @if ($user->hasPermission('crm.deals'))
+                        <a href="{{ route('crm.deals.index') }}"
+                           class="btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold">
+                            🗂️ {{ __('مسار الصفقات') }}
+                        </a>
+                    @endif
+                    @if ($user->hasPermission('crm.leads'))
+                        <a href="{{ route('crm.leads.index') }}"
+                           class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                            🎯 Leads
+                        </a>
+                    @endif
+                    @if ($user->hasPermission('crm.analytics'))
+                        <a href="{{ route('crm.analytics') }}"
+                           class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                            📈 {{ __('إحصائيات CRM') }}
+                        </a>
+                    @endif
                 </div>
             </div>
         @endif
@@ -367,24 +389,30 @@
                     </p>
                 </div>
                 <div class="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-                    <a href="{{ route('tasks.index') }}"
-                       class="btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold">
-                        🗂️ {{ __('لوحة المهام') }}
-                    </a>
-                    <a href="{{ route('tasks.followups') }}"
-                       class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-                        🔔 {{ __('رادار المتابعة') }}
-                    </a>
-                    <a href="{{ route('tasks.analytics') }}"
-                       class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                        📊 {{ __('إحصائيات المهام') }}
-                    </a>
+                    @if ($user->hasPermission('tasks.board'))
+                        <a href="{{ route('tasks.index') }}"
+                           class="btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold">
+                            🗂️ {{ __('لوحة المهام') }}
+                        </a>
+                    @endif
+                    @if ($user->hasPermission('tasks.followups'))
+                        <a href="{{ route('tasks.followups') }}"
+                           class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                            🔔 {{ __('رادار المتابعة') }}
+                        </a>
+                    @endif
+                    @if ($user->hasPermission('tasks.analytics'))
+                        <a href="{{ route('tasks.analytics') }}"
+                           class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                            📊 {{ __('إحصائيات المهام') }}
+                        </a>
+                    @endif
                 </div>
             </div>
         @endif
 
         {{-- Admin Module Card --}}
-        @if ($isAdmin && $adminOverview)
+        @if ($adminOverview)
             <div class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <div>
                     <div class="flex items-center justify-between">
@@ -404,14 +432,24 @@
                     </p>
                 </div>
                 <div class="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-                    <a href="{{ route('admin.dashboard') }}"
-                       class="btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold">
-                        📊 {{ __('إحصائيات الإدارة') }}
-                    </a>
-                    <a href="{{ route('admin.users.index') }}"
-                       class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-                        👥 {{ __('المستخدمين') }}
-                    </a>
+                    @if ($user->hasPermission('admin.dashboard'))
+                        <a href="{{ route('admin.dashboard') }}"
+                           class="btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold">
+                            📊 {{ __('إحصائيات الإدارة') }}
+                        </a>
+                    @endif
+                    @if ($user->hasPermission('admin.users'))
+                        <a href="{{ route('admin.users.index') }}"
+                           class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                            👥 {{ __('المستخدمين') }}
+                        </a>
+                    @endif
+                    @if ($user->hasPermission('admin.groups'))
+                        <a href="{{ route('admin.groups.index') }}"
+                           class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                            🏷️ {{ __('المجموعات') }}
+                        </a>
+                    @endif
                 </div>
             </div>
         @endif

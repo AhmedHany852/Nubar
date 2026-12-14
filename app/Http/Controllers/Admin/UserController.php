@@ -9,6 +9,7 @@ use App\Models\Group;
 use App\Models\Permission;
 use App\Models\StoredFile;
 use App\Models\User;
+use App\Services\PermissionCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -16,6 +17,9 @@ class UserController extends Controller
 {
     public function index(Request $request)
     {
+        Group::hasPermissionsColumn();
+        User::hasPermissionsColumn();
+
         $q = trim((string) $request->query('q', ''));
         $role = $request->query('role');
         $status = $request->query('status');
@@ -39,13 +43,19 @@ class UserController extends Controller
         return view('admin.users.index', ['users' => $users, 'actor' => $request->user()]);
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        return view('admin.users.form', ['user' => new User(), 'groups' => Group::orderBy('name')->get()]);
+        Group::hasPermissionsColumn();
+        return view('admin.users.form', [
+            'user'              => new User(),
+            'groups'            => Group::orderBy('name')->get(),
+            'permissionModules' => PermissionCatalog::modulesForActor($request->user()),
+        ]);
     }
 
     public function store(Request $request)
     {
+        User::hasPermissionsColumn();
         $actor = $request->user();
         $data = $request->validate([
             'name'                => 'required|string|max:255',
@@ -54,6 +64,8 @@ class UserController extends Controller
             'role'                => ['nullable', Rule::in($actor->isSuperAdmin() ? ['user', 'admin', 'super_admin'] : ['user'])],
             'groups'              => 'array',
             'groups.*'            => 'exists:groups,id',
+            'permissions'         => 'nullable|array',
+            'permissions.*'       => 'string|max:80',
             'can_access_treasury' => 'nullable|boolean',
             'can_access_home'     => 'nullable|boolean',
             'can_access_hr'       => 'nullable|boolean',
@@ -61,25 +73,20 @@ class UserController extends Controller
             'can_access_tasks'    => 'nullable|boolean',
         ]);
 
+        $perms = PermissionCatalog::sanitize($data['permissions'] ?? [], $actor);
+
         $user = new User();
         $user->name = $data['name'];
         $user->email = $data['email'];
         $user->password = $data['password'];
         $user->role = $data['role'] ?? 'user';
         $user->is_active = $request->boolean('is_active', true);
-        $user->can_access_treasury = $request->boolean('can_access_treasury');
-        if (User::hasHomeColumn()) {
-            $user->can_access_home = $request->boolean('can_access_home');
+
+        if (User::hasPermissionsColumn()) {
+            $user->permissions = $perms;
         }
-        if (User::hasHrColumn()) {
-            $user->can_access_hr = $request->boolean('can_access_hr');
-        }
-        if (User::hasCrmColumn()) {
-            $user->can_access_crm = $request->boolean('can_access_crm');
-        }
-        if (User::hasTasksColumn()) {
-            $user->can_access_tasks = $request->boolean('can_access_tasks');
-        }
+        $this->syncLegacyFlags($user, $request, $perms);
+
         $user->email_verified_at = now();
         $user->save();
 
@@ -93,11 +100,19 @@ class UserController extends Controller
     public function edit(Request $request, User $user)
     {
         $this->authorizeEdit($request->user(), $user);
-        return view('admin.users.form', ['user' => $user, 'groups' => Group::orderBy('name')->get()]);
+        Group::hasPermissionsColumn();
+        User::hasPermissionsColumn();
+
+        return view('admin.users.form', [
+            'user'              => $user,
+            'groups'            => Group::orderBy('name')->get(),
+            'permissionModules' => PermissionCatalog::modulesForActor($request->user()),
+        ]);
     }
 
     public function update(Request $request, User $user)
     {
+        User::hasPermissionsColumn();
         $actor = $request->user();
         $this->authorizeEdit($actor, $user);
 
@@ -108,6 +123,8 @@ class UserController extends Controller
             'role'                => ['nullable', Rule::in(['user', 'admin', 'super_admin'])],
             'groups'              => 'array',
             'groups.*'            => 'exists:groups,id',
+            'permissions'         => 'nullable|array',
+            'permissions.*'       => 'string|max:80',
             'can_access_treasury' => 'nullable|boolean',
             'can_access_home'     => 'nullable|boolean',
             'can_access_hr'       => 'nullable|boolean',
@@ -127,18 +144,31 @@ class UserController extends Controller
                 $user->role = $data['role'];
             }
             $user->is_active = $request->boolean('is_active');
-            $user->can_access_treasury = $request->boolean('can_access_treasury');
-            if (User::hasHomeColumn()) {
-                $user->can_access_home = $request->boolean('can_access_home');
-            }
-            if (User::hasHrColumn()) {
-                $user->can_access_hr = $request->boolean('can_access_hr');
-            }
-            if (User::hasCrmColumn()) {
-                $user->can_access_crm = $request->boolean('can_access_crm');
-            }
-            if (User::hasTasksColumn()) {
-                $user->can_access_tasks = $request->boolean('can_access_tasks');
+
+            if ($request->boolean('permissions_matrix_submitted')) {
+                $perms = PermissionCatalog::sanitize(
+                    $data['permissions'] ?? [],
+                    $actor,
+                    $user->directConfiguredPermissions()
+                );
+                if (User::hasPermissionsColumn()) {
+                    $user->permissions = $perms;
+                }
+                $this->syncLegacyFlags($user, $request, $perms);
+            } else {
+                $user->can_access_treasury = $request->boolean('can_access_treasury');
+                if (User::hasHomeColumn()) {
+                    $user->can_access_home = $request->boolean('can_access_home');
+                }
+                if (User::hasHrColumn()) {
+                    $user->can_access_hr = $request->boolean('can_access_hr');
+                }
+                if (User::hasCrmColumn()) {
+                    $user->can_access_crm = $request->boolean('can_access_crm');
+                }
+                if (User::hasTasksColumn()) {
+                    $user->can_access_tasks = $request->boolean('can_access_tasks');
+                }
             }
         }
         $user->save();
@@ -168,6 +198,25 @@ class UserController extends Controller
 
         return redirect()->route('admin.users.index')
             ->with('success', __('تم حذف المستخدم وتحويل ملفاته لحسابك'));
+    }
+
+    private function syncLegacyFlags(User $user, Request $request, array $perms): void
+    {
+        $hasAny = static fn (string $mod): bool => count(array_intersect(PermissionCatalog::moduleKeys($mod), $perms)) > 0;
+
+        $user->can_access_treasury = $request->boolean('can_access_treasury') || $hasAny('treasury');
+        if (User::hasHomeColumn()) {
+            $user->can_access_home = $request->boolean('can_access_home') || in_array('home.view', $perms, true);
+        }
+        if (User::hasHrColumn()) {
+            $user->can_access_hr = $request->boolean('can_access_hr') || $hasAny('hr');
+        }
+        if (User::hasCrmColumn()) {
+            $user->can_access_crm = $request->boolean('can_access_crm') || $hasAny('crm');
+        }
+        if (User::hasTasksColumn()) {
+            $user->can_access_tasks = $request->boolean('can_access_tasks') || $hasAny('tasks');
+        }
     }
 
     private function authorizeEdit(User $actor, User $target): void

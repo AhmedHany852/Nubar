@@ -89,7 +89,7 @@
                         @endif
                     </td>
                     <td class="px-4 py-3 text-xs text-slate-600">
-                        {{ $u->groups->pluck('name')->implode(' · ') ?: '—' }}
+                        {{ $u->groups->map(fn ($g) => $g->display_name)->implode(' · ') ?: '—' }}
                     </td>
                     <td class="px-4 py-3 text-xs text-slate-400">{{ $u->last_login_at?->diffForHumans() ?? __('لم يدخل بعد') }}</td>
                     <td class="px-4 py-3 text-xs">

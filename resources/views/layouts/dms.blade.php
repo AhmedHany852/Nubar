@@ -97,7 +97,9 @@
         .viewer-html th, .viewer-html td { border: 1px solid #cbd5e1; padding: 6px 10px; }
         .viewer-mark { background-color: #fef08a; color: #713f12; padding: 0 2px; border-radius: 2px; }
         .viewer-mark-active { background-color: #f97316; color: #ffffff; }
-        .dms-sidebar-scroll::-webkit-scrollbar { width: 5px; }
+        .dms-sidebar-scroll { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+        .dms-sidebar-scroll section { flex-shrink: 0; }
+        .dms-sidebar-scroll::-webkit-scrollbar { width: 6px; }
         .dms-sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
         .dms-sidebar-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
         .dms-sidebar-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
@@ -256,14 +258,18 @@
 @endif
 
 @php
+    $canAdminModule = $me->hasAnyPermission(['admin.dashboard', 'admin.users', 'admin.groups']);
+    $canSuperModule = $me->hasAnyPermission(['admin.activity', 'admin.trash', 'admin.icons', 'admin.languages', 'admin.settings']);
+    $canRootManage  = $me->isAdmin() || $me->hasPermission('files.root_manage');
+
     $visibleSidebarModules = ['core'];
     if ($me->canAccessTreasury()) $visibleSidebarModules[] = 'treasury';
     if ($me->canAccessHr()) $visibleSidebarModules[] = 'hr';
     if ($me->canAccessCrm()) $visibleSidebarModules[] = 'crm';
     if ($me->canAccessTasks()) $visibleSidebarModules[] = 'tasks';
     if (isset($rootFolders) && $rootFolders->isNotEmpty()) $visibleSidebarModules[] = 'folders';
-    if ($me->isAdmin()) $visibleSidebarModules[] = 'admin';
-    if ($me->isSuperAdmin()) $visibleSidebarModules[] = 'super';
+    if ($canAdminModule) $visibleSidebarModules[] = 'admin';
+    if ($canSuperModule) $visibleSidebarModules[] = 'super';
 
     $activeSidebarModule = 'core';
     if (request()->routeIs('treasury.*')) {
@@ -288,7 +294,7 @@
 
 <div class="flex min-h-screen" x-data="dmsSidebarNav(@js($visibleSidebarModules), @js($activeSidebarModule))">
     <aside class="hidden w-[272px] shrink-0 flex-col border-e border-slate-200/80 bg-white md:sticky md:top-0 md:flex md:h-screen">
-        <a href="{{ route('home') }}" class="flex items-center gap-3 border-b border-slate-200/80 bg-gradient-to-b from-slate-50/80 to-white px-4 py-3.5">
+        <a href="{{ route('home') }}" class="flex shrink-0 items-center gap-3 border-b border-slate-200/80 bg-gradient-to-b from-slate-50/80 to-white px-4 py-3.5">
             <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-lg shadow-xs">
                 @if ($logoUrl)
                     <img src="{{ $logoUrl }}" alt="{{ $appName }}" class="h-7 w-7 rounded-lg object-contain">
@@ -299,8 +305,9 @@
             <span class="min-w-0 flex-1 truncate text-base font-bold tracking-tight text-slate-900">{{ $appName }}</span>
         </a>
 
-        <nav class="dms-sidebar-scroll flex flex-1 flex-col gap-2 overflow-y-auto p-3 text-sm">
-            <div style="order:-1" class="flex items-center justify-between gap-1 px-1 pb-0.5 text-[11px] font-medium text-slate-400">
+        <nav class="dms-sidebar-scroll min-h-0 flex-1 overflow-y-auto p-3 text-sm">
+            <div class="flex flex-col gap-2">
+            <div style="order:-1" class="flex shrink-0 items-center justify-between gap-1 px-1 pb-0.5 text-[11px] font-medium text-slate-400">
                 <span>{{ __('القائمة الجانبية') }}</span>
                 <div class="flex items-center gap-1">
                     <button type="button" @click="expandAll()" class="rounded px-1.5 py-0.5 hover:bg-slate-100 hover:text-slate-700" title="{{ __('فتح الكل') }}">
@@ -318,7 +325,7 @@
             {{-- Module: Core --}}
             <section :style="'order:' + modOrder('core')"
                      :class="isOpen('core') || activeKey === 'core' ? 'border-slate-200/90 bg-white shadow-xs' : 'border-slate-200/60 bg-slate-50/60 hover:border-slate-300/80 hover:bg-white'"
-                     class="group overflow-hidden rounded-xl border transition-all duration-150">
+                     class="group shrink-0 overflow-hidden rounded-xl border transition-all duration-150">
                 <div class="flex select-none items-center gap-1 px-2 py-2">
                     <button type="button" @click="toggleMod('core')" class="flex min-w-0 flex-1 items-center gap-2 text-start">
                         <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-100/80 text-sm">🏠</span>
@@ -350,14 +357,18 @@
                         </a>
                     @endif
                     <a href="{{ route('folders.show') }}" class="{{ $navLinkBase }} {{ request()->routeIs('folders.show') && !request()->route('folder') ? 'dms-nav-active' : $navLinkIdle }}">
-                        <span>{{ $me->isAdmin() ? '📁' : '📂' }}</span><span class="truncate">{{ $me->isAdmin() ? __('الملفات') : __('المشاركة معي') }}</span>
+                        <span>{{ $canRootManage ? '📁' : '📂' }}</span><span class="truncate">{{ $canRootManage ? __('الملفات') : __('المشاركة معي') }}</span>
                     </a>
-                    <a href="{{ route('files.analytics') }}" class="{{ $navLinkBase }} {{ request()->routeIs('files.analytics') ? 'dms-nav-active' : $navLinkIdle }}">
-                        <span>📊</span><span class="truncate">{{ __('إحصائيات الملفات') }}</span>
-                    </a>
-                    <a href="{{ route('search.content') }}" class="{{ $navLinkBase }} {{ request()->routeIs('search.content') ? 'dms-nav-active' : $navLinkIdle }}">
-                        <span>📄</span><span class="truncate">{{ __('البحث داخل الملفات') }}</span>
-                    </a>
+                    @if ($me->hasPermission('files.analytics'))
+                        <a href="{{ route('files.analytics') }}" class="{{ $navLinkBase }} {{ request()->routeIs('files.analytics') ? 'dms-nav-active' : $navLinkIdle }}">
+                            <span>📊</span><span class="truncate">{{ __('إحصائيات الملفات') }}</span>
+                        </a>
+                    @endif
+                    @if ($me->hasPermission('files.search_content'))
+                        <a href="{{ route('search.content') }}" class="{{ $navLinkBase }} {{ request()->routeIs('search.content') ? 'dms-nav-active' : $navLinkIdle }}">
+                            <span>📄</span><span class="truncate">{{ __('البحث داخل الملفات') }}</span>
+                        </a>
+                    @endif
                 </div>
             </section>
 
@@ -365,7 +376,7 @@
             @if ($me->canAccessTreasury())
                 <section :style="'order:' + modOrder('treasury')"
                          :class="isOpen('treasury') || activeKey === 'treasury' ? 'border-slate-200/90 bg-white shadow-xs' : 'border-slate-200/60 bg-slate-50/60 hover:border-slate-300/80 hover:bg-white'"
-                         class="group overflow-hidden rounded-xl border transition-all duration-150">
+                         class="group shrink-0 overflow-hidden rounded-xl border transition-all duration-150">
                     <div class="flex select-none items-center gap-1 px-2 py-2">
                         <button type="button" @click="toggleMod('treasury')" class="flex min-w-0 flex-1 items-center gap-2 text-start">
                             <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-200/80 bg-amber-50 text-sm">💰</span>
@@ -391,27 +402,33 @@
                         </div>
                     </div>
                     <div x-show="isOpen('treasury')" x-cloak class="space-y-0.5 border-t border-slate-100 bg-white px-1.5 py-1.5">
-                        <a href="{{ route('treasury.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('treasury.index') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>📒</span><span class="truncate">{{ __('يومية الخزنة') }}</span>
-                        </a>
-                        <a href="{{ route('treasury.analytics') }}" class="{{ $navLinkBase }} {{ request()->routeIs('treasury.analytics') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>📈</span><span class="truncate">{{ __('إحصائيات الخزنة') }}</span>
-                        </a>
-                        <a href="{{ route('treasury.archive') }}" class="{{ $navLinkBase }} {{ request()->routeIs('treasury.archive') && !request()->route('folder') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🗂️</span><span class="truncate">{{ __('أرشيف الخزنة') }}</span>
-                        </a>
-                        @if (isset($treasuryRootFolders) && $treasuryRootFolders->isNotEmpty())
-                            <div class="ms-3 space-y-0.5 border-s-2 border-slate-100 ps-2">
-                                @foreach ($treasuryRootFolders as $tf)
-                                    <a href="{{ route('treasury.archive', $tf) }}"
-                                       class="flex items-center gap-2 rounded-lg px-2 py-1 text-xs transition-colors {{ request()->routeIs('treasury.archive') && request()->route('folder')?->id === $tf->id ? 'dms-nav-active' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">
-                                        @include('partials.item-icon', ['model' => $tf, 'type' => 'folder', 'size' => 'w-4 h-4', 'text' => 'text-sm'])
-                                        <span class="truncate">{{ $tf->display_name }}</span>
-                                    </a>
-                                @endforeach
-                            </div>
+                        @if ($me->hasPermission('treasury.view'))
+                            <a href="{{ route('treasury.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('treasury.index') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>📒</span><span class="truncate">{{ __('يومية الخزنة') }}</span>
+                            </a>
                         @endif
-                        @if ($me->isAdmin())
+                        @if ($me->hasPermission('treasury.analytics'))
+                            <a href="{{ route('treasury.analytics') }}" class="{{ $navLinkBase }} {{ request()->routeIs('treasury.analytics') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>📈</span><span class="truncate">{{ __('إحصائيات الخزنة') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('treasury.archive'))
+                            <a href="{{ route('treasury.archive') }}" class="{{ $navLinkBase }} {{ request()->routeIs('treasury.archive') && !request()->route('folder') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🗂️</span><span class="truncate">{{ __('أرشيف الخزنة') }}</span>
+                            </a>
+                            @if (isset($treasuryRootFolders) && $treasuryRootFolders->isNotEmpty())
+                                <div class="ms-3 space-y-0.5 border-s-2 border-slate-100 ps-2">
+                                    @foreach ($treasuryRootFolders as $tf)
+                                        <a href="{{ route('treasury.archive', $tf) }}"
+                                           class="flex items-center gap-2 rounded-lg px-2 py-1 text-xs transition-colors {{ request()->routeIs('treasury.archive') && request()->route('folder')?->id === $tf->id ? 'dms-nav-active' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">
+                                            @include('partials.item-icon', ['model' => $tf, 'type' => 'folder', 'size' => 'w-4 h-4', 'text' => 'text-sm'])
+                                            <span class="truncate">{{ $tf->display_name }}</span>
+                                        </a>
+                                    @endforeach
+                                </div>
+                            @endif
+                        @endif
+                        @if ($me->hasPermission('treasury.settings'))
                             <a href="{{ route('treasury.settings.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('treasury.settings.*') ? 'dms-nav-active' : $navLinkIdle }}">
                                 <span>⚙️</span><span class="truncate">{{ __('إعدادات الخزنة') }}</span>
                             </a>
@@ -424,7 +441,7 @@
             @if ($me->canAccessHr())
                 <section :style="'order:' + modOrder('hr')"
                          :class="isOpen('hr') || activeKey === 'hr' ? 'border-slate-200/90 bg-white shadow-xs' : 'border-slate-200/60 bg-slate-50/60 hover:border-slate-300/80 hover:bg-white'"
-                         class="group overflow-hidden rounded-xl border transition-all duration-150">
+                         class="group shrink-0 overflow-hidden rounded-xl border transition-all duration-150">
                     <div class="flex select-none items-center gap-1 px-2 py-2">
                         <button type="button" @click="toggleMod('hr')" class="flex min-w-0 flex-1 items-center gap-2 text-start">
                             <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-sky-200/80 bg-sky-50 text-sm">👥</span>
@@ -450,30 +467,46 @@
                         </div>
                     </div>
                     <div x-show="isOpen('hr')" x-cloak class="space-y-0.5 border-t border-slate-100 bg-white px-1.5 py-1.5">
-                        <a href="{{ route('hr.employees.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.employees.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🧑‍💼</span><span class="truncate">{{ __('الموظفون والأقسام') }}</span>
-                        </a>
-                        <a href="{{ route('hr.attendance.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.attendance.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🕒</span><span class="truncate">{{ __('الحضور والانصراف') }}</span>
-                        </a>
-                        <a href="{{ route('hr.telecom.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.telecom.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>📱</span><span class="truncate">{{ __('فواتير الموبيل والخطوط') }}</span>
-                        </a>
-                        <a href="{{ route('hr.total_cards.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.total_cards.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>⛽</span><span class="truncate">{{ __('كروت توتال والوقود') }}</span>
-                        </a>
-                        <a href="{{ route('hr.leaves.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.leaves.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🧪</span><span class="truncate">{{ __('السلف والتحاليل والإجازات') }}</span>
-                        </a>
-                        <a href="{{ route('hr.payroll.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.payroll.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>💵</span><span class="truncate">{{ __('مسير المرتبات') }}</span>
-                        </a>
-                        <a href="{{ route('hr.analytics') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.analytics') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>📈</span><span class="truncate">{{ __('إحصائيات الموارد البشرية') }}</span>
-                        </a>
-                        <a href="{{ route('hr.settings.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.settings.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>⚙️</span><span class="truncate">{{ __('إعدادات الموارد البشرية') }}</span>
-                        </a>
+                        @if ($me->hasPermission('hr.employees'))
+                            <a href="{{ route('hr.employees.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.employees.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🧑‍💼</span><span class="truncate">{{ __('الموظفون والأقسام') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('hr.attendance'))
+                            <a href="{{ route('hr.attendance.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.attendance.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🕒</span><span class="truncate">{{ __('الحضور والانصراف') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('hr.telecom'))
+                            <a href="{{ route('hr.telecom.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.telecom.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>📱</span><span class="truncate">{{ __('فواتير الموبيل والخطوط') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('hr.total_cards'))
+                            <a href="{{ route('hr.total_cards.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.total_cards.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>⛽</span><span class="truncate">{{ __('كروت توتال والوقود') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('hr.leaves'))
+                            <a href="{{ route('hr.leaves.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.leaves.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🧪</span><span class="truncate">{{ __('السلف والتحاليل والإجازات') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('hr.payroll'))
+                            <a href="{{ route('hr.payroll.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.payroll.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>💵</span><span class="truncate">{{ __('مسير المرتبات') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('hr.analytics'))
+                            <a href="{{ route('hr.analytics') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.analytics') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>📈</span><span class="truncate">{{ __('إحصائيات الموارد البشرية') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('hr.settings'))
+                            <a href="{{ route('hr.settings.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('hr.settings.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>⚙️</span><span class="truncate">{{ __('إعدادات الموارد البشرية') }}</span>
+                            </a>
+                        @endif
                     </div>
                 </section>
             @endif
@@ -482,7 +515,7 @@
             @if ($me->canAccessCrm())
                 <section :style="'order:' + modOrder('crm')"
                          :class="isOpen('crm') || activeKey === 'crm' ? 'border-slate-200/90 bg-white shadow-xs' : 'border-slate-200/60 bg-slate-50/60 hover:border-slate-300/80 hover:bg-white'"
-                         class="group overflow-hidden rounded-xl border transition-all duration-150">
+                         class="group shrink-0 overflow-hidden rounded-xl border transition-all duration-150">
                     <div class="flex select-none items-center gap-1 px-2 py-2">
                         <button type="button" @click="toggleMod('crm')" class="flex min-w-0 flex-1 items-center gap-2 text-start">
                             <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-indigo-200/80 bg-indigo-50 text-sm">💼</span>
@@ -508,30 +541,46 @@
                         </div>
                     </div>
                     <div x-show="isOpen('crm')" x-cloak class="space-y-0.5 border-t border-slate-100 bg-white px-1.5 py-1.5">
-                        <a href="{{ route('crm.deals.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.deals.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🗂️</span><span class="truncate">{{ __('مسار الصفقات (Kanban)') }}</span>
-                        </a>
-                        <a href="{{ route('crm.leads.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.leads.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🎯</span><span class="truncate">{{ __('العملاء المحتملون') }}</span>
-                        </a>
-                        <a href="{{ route('crm.accounts.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.accounts.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🏢</span><span class="truncate">{{ __('العملاء والحسابات') }}</span>
-                        </a>
-                        <a href="{{ route('crm.quotes.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.quotes.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🧾</span><span class="truncate">{{ __('عروض الأسعار') }}</span>
-                        </a>
-                        <a href="{{ route('crm.activities.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.activities.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>📅</span><span class="truncate">{{ __('المتابعات والمهام') }}</span>
-                        </a>
-                        <a href="{{ route('crm.tickets.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.tickets.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🎫</span><span class="truncate">{{ __('الدعم الفني SLA') }}</span>
-                        </a>
-                        <a href="{{ route('crm.analytics') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.analytics') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>📈</span><span class="truncate">{{ __('إحصائيات المبيعات') }}</span>
-                        </a>
-                        <a href="{{ route('crm.settings.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.settings.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>⚙️</span><span class="truncate">{{ __('إعدادات الـ CRM') }}</span>
-                        </a>
+                        @if ($me->hasPermission('crm.deals'))
+                            <a href="{{ route('crm.deals.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.deals.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🗂️</span><span class="truncate">{{ __('مسار الصفقات (Kanban)') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('crm.leads'))
+                            <a href="{{ route('crm.leads.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.leads.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🎯</span><span class="truncate">{{ __('العملاء المحتملون') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('crm.accounts'))
+                            <a href="{{ route('crm.accounts.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.accounts.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🏢</span><span class="truncate">{{ __('العملاء والحسابات') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('crm.quotes'))
+                            <a href="{{ route('crm.quotes.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.quotes.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🧾</span><span class="truncate">{{ __('عروض الأسعار') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('crm.activities'))
+                            <a href="{{ route('crm.activities.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.activities.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>📅</span><span class="truncate">{{ __('المتابعات والمهام') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('crm.tickets'))
+                            <a href="{{ route('crm.tickets.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.tickets.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🎫</span><span class="truncate">{{ __('الدعم الفني SLA') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('crm.analytics'))
+                            <a href="{{ route('crm.analytics') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.analytics') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>📈</span><span class="truncate">{{ __('إحصائيات المبيعات') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('crm.settings'))
+                            <a href="{{ route('crm.settings.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.settings.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>⚙️</span><span class="truncate">{{ __('إعدادات الـ CRM') }}</span>
+                            </a>
+                        @endif
                     </div>
                 </section>
             @endif
@@ -540,7 +589,7 @@
             @if ($me->canAccessTasks())
                 <section :style="'order:' + modOrder('tasks')"
                          :class="isOpen('tasks') || activeKey === 'tasks' ? 'border-slate-200/90 bg-white shadow-xs' : 'border-slate-200/60 bg-slate-50/60 hover:border-slate-300/80 hover:bg-white'"
-                         class="group overflow-hidden rounded-xl border transition-all duration-150">
+                         class="group shrink-0 overflow-hidden rounded-xl border transition-all duration-150">
                     <div class="flex select-none items-center gap-1 px-2 py-2">
                         <button type="button" @click="toggleMod('tasks')" class="flex min-w-0 flex-1 items-center gap-2 text-start">
                             <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-emerald-200/80 bg-emerald-50 text-sm">📋</span>
@@ -566,18 +615,26 @@
                         </div>
                     </div>
                     <div x-show="isOpen('tasks')" x-cloak class="space-y-0.5 border-t border-slate-100 bg-white px-1.5 py-1.5">
-                        <a href="{{ route('tasks.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('tasks.index', 'tasks.show') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🗂️</span><span class="truncate">{{ __('لوحة المهام (Kanban)') }}</span>
-                        </a>
-                        <a href="{{ route('tasks.followups') }}" class="{{ $navLinkBase }} {{ request()->routeIs('tasks.followups') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🔔</span><span class="truncate">{{ __('رادار متابعة التاسكات') }}</span>
-                        </a>
-                        <a href="{{ route('tasks.analytics') }}" class="{{ $navLinkBase }} {{ request()->routeIs('tasks.analytics') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>📊</span><span class="truncate">{{ __('إحصائيات المهام') }}</span>
-                        </a>
-                        <a href="{{ route('tasks.settings.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('tasks.settings.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>⚙️</span><span class="truncate">{{ __('إعدادات المهام') }}</span>
-                        </a>
+                        @if ($me->hasPermission('tasks.board'))
+                            <a href="{{ route('tasks.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('tasks.index', 'tasks.show') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🗂️</span><span class="truncate">{{ __('لوحة المهام (Kanban)') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('tasks.followups'))
+                            <a href="{{ route('tasks.followups') }}" class="{{ $navLinkBase }} {{ request()->routeIs('tasks.followups') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🔔</span><span class="truncate">{{ __('رادار متابعة التاسكات') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('tasks.analytics'))
+                            <a href="{{ route('tasks.analytics') }}" class="{{ $navLinkBase }} {{ request()->routeIs('tasks.analytics') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>📊</span><span class="truncate">{{ __('إحصائيات المهام') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('tasks.settings'))
+                            <a href="{{ route('tasks.settings.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('tasks.settings.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>⚙️</span><span class="truncate">{{ __('إعدادات المهام') }}</span>
+                            </a>
+                        @endif
                     </div>
                 </section>
             @endif
@@ -586,7 +643,7 @@
             @if (isset($rootFolders) && $rootFolders->isNotEmpty())
                 <section :style="'order:' + modOrder('folders')"
                          :class="isOpen('folders') || activeKey === 'folders' ? 'border-slate-200/90 bg-white shadow-xs' : 'border-slate-200/60 bg-slate-50/60 hover:border-slate-300/80 hover:bg-white'"
-                         class="group overflow-hidden rounded-xl border transition-all duration-150">
+                         class="group shrink-0 overflow-hidden rounded-xl border transition-all duration-150">
                     <div class="flex select-none items-center gap-1 px-2 py-2">
                         <button type="button" @click="toggleMod('folders')" class="flex min-w-0 flex-1 items-center gap-2 text-start">
                             <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-orange-200/80 bg-orange-50 text-sm">📁</span>
@@ -631,10 +688,10 @@
             @endif
 
             {{-- Module: Admin --}}
-            @if ($me->isAdmin())
+            @if ($canAdminModule)
                 <section :style="'order:' + modOrder('admin')"
                          :class="isOpen('admin') || activeKey === 'admin' ? 'border-slate-200/90 bg-white shadow-xs' : 'border-slate-200/60 bg-slate-50/60 hover:border-slate-300/80 hover:bg-white'"
-                         class="group overflow-hidden rounded-xl border transition-all duration-150">
+                         class="group shrink-0 overflow-hidden rounded-xl border transition-all duration-150">
                     <div class="flex select-none items-center gap-1 px-2 py-2">
                         <button type="button" @click="toggleMod('admin')" class="flex min-w-0 flex-1 items-center gap-2 text-start">
                             <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-violet-200/80 bg-violet-50 text-sm">🛡️</span>
@@ -660,24 +717,30 @@
                         </div>
                     </div>
                     <div x-show="isOpen('admin')" x-cloak class="space-y-0.5 border-t border-slate-100 bg-white px-1.5 py-1.5">
-                        <a href="{{ route('admin.dashboard') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.dashboard') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>📊</span><span class="truncate">{{ __('لوحة التحكم') }}</span>
-                        </a>
-                        <a href="{{ route('admin.users.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.users.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>👥</span><span class="truncate">{{ __('المستخدمين') }}</span>
-                        </a>
-                        <a href="{{ route('admin.groups.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.groups.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🏷️</span><span class="truncate">{{ __('المجموعات') }}</span>
-                        </a>
+                        @if ($me->hasPermission('admin.dashboard'))
+                            <a href="{{ route('admin.dashboard') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.dashboard') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>📊</span><span class="truncate">{{ __('لوحة التحكم') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('admin.users'))
+                            <a href="{{ route('admin.users.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.users.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>👥</span><span class="truncate">{{ __('المستخدمين') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('admin.groups'))
+                            <a href="{{ route('admin.groups.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.groups.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🏷️</span><span class="truncate">{{ __('المجموعات') }}</span>
+                            </a>
+                        @endif
                     </div>
                 </section>
             @endif
 
             {{-- Module: Super Admin --}}
-            @if ($me->isSuperAdmin())
+            @if ($canSuperModule)
                 <section :style="'order:' + modOrder('super')"
                          :class="isOpen('super') || activeKey === 'super' ? 'border-amber-200 bg-white shadow-xs' : 'border-amber-200/70 bg-amber-50/30 hover:border-amber-300 hover:bg-white'"
-                         class="group overflow-hidden rounded-xl border transition-all duration-150">
+                         class="group shrink-0 overflow-hidden rounded-xl border transition-all duration-150">
                     <div class="flex select-none items-center gap-1 px-2 py-2">
                         <button type="button" @click="toggleMod('super')" class="flex min-w-0 flex-1 items-center gap-2 text-start">
                             <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-sm">👑</span>
@@ -703,27 +766,38 @@
                         </div>
                     </div>
                     <div x-show="isOpen('super')" x-cloak class="space-y-0.5 border-t border-amber-100 bg-white px-1.5 py-1.5">
-                        <a href="{{ route('admin.activity.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.activity.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>📜</span><span class="truncate">{{ __('سجل النشاط') }}</span>
-                        </a>
-                        <a href="{{ route('admin.trash.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.trash.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🗑️</span><span class="truncate">{{ __('سلة المحذوفات') }}</span>
-                        </a>
-                        <a href="{{ route('admin.icons.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.icons.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🎨</span><span class="truncate">{{ __('إدارة الأيقونات') }}</span>
-                        </a>
-                        <a href="{{ route('admin.languages.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.languages.*') || request()->routeIs('admin.translations.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>🌐</span><span class="truncate">{{ __('اللغات والترجمات') }}</span>
-                        </a>
-                        <a href="{{ route('admin.settings.edit') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.settings.*') ? 'dms-nav-active' : $navLinkIdle }}">
-                            <span>⚙️</span><span class="truncate">{{ __('إعدادات الشركة') }}</span>
-                        </a>
+                        @if ($me->hasPermission('admin.activity'))
+                            <a href="{{ route('admin.activity.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.activity.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>📜</span><span class="truncate">{{ __('سجل النشاط') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('admin.trash'))
+                            <a href="{{ route('admin.trash.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.trash.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🗑️</span><span class="truncate">{{ __('سلة المحذوفات') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('admin.icons'))
+                            <a href="{{ route('admin.icons.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.icons.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🎨</span><span class="truncate">{{ __('إدارة الأيقونات') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('admin.languages'))
+                            <a href="{{ route('admin.languages.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.languages.*') || request()->routeIs('admin.translations.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🌐</span><span class="truncate">{{ __('اللغات والترجمات') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('admin.settings'))
+                            <a href="{{ route('admin.settings.edit') }}" class="{{ $navLinkBase }} {{ request()->routeIs('admin.settings.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>⚙️</span><span class="truncate">{{ __('إعدادات الشركة') }}</span>
+                            </a>
+                        @endif
                     </div>
                 </section>
             @endif
+            </div>
         </nav>
 
-        <div class="border-t border-slate-200/80 bg-slate-50/70 p-3 text-sm">
+        <div class="shrink-0 border-t border-slate-200/80 bg-slate-50/70 p-3 text-sm">
             <div class="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white p-2 shadow-2xs">
                 <a href="{{ route('profile.edit') }}" class="flex min-w-0 flex-1 items-center gap-2 hover:opacity-85">
                     <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-sm">👤</span>
@@ -761,9 +835,11 @@
                     <button class="btn-brand h-10 rounded-lg px-4 text-sm font-semibold whitespace-nowrap">{{ __('بحث') }}</button>
                 </form>
 
-                <a href="{{ route('search.content') }}" class="hidden rounded-lg border px-3 py-2 text-sm hover:bg-slate-100 lg:inline-flex">
-                    📄 {{ __('بحث المحتوى') }}
-                </a>
+                @if ($me->hasPermission('files.search_content'))
+                    <a href="{{ route('search.content') }}" class="hidden rounded-lg border px-3 py-2 text-sm hover:bg-slate-100 lg:inline-flex">
+                        📄 {{ __('بحث المحتوى') }}
+                    </a>
+                @endif
 
                 @include('partials.locale-switcher')
                 <a href="{{ route('profile.edit') }}" class="text-xl md:hidden" title="{{ __('حسابي') }}">👤</a>
@@ -795,9 +871,13 @@
                         @if ($me->canAccessHome())
                             <a href="{{ route('home') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🏠 {{ __('الرئيسية') }}</a>
                         @endif
-                        <a href="{{ route('folders.show') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📁 {{ __('الملفات') }}</a>
-                        <a href="{{ route('files.analytics') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📊 {{ __('إحصائيات الملفات') }}</a>
-                        <a href="{{ route('search.content') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📄 {{ __('البحث داخل الملفات') }}</a>
+                        <a href="{{ route('folders.show') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">{{ $canRootManage ? '📁' : '📂' }} {{ $canRootManage ? __('الملفات') : __('المشاركة معي') }}</a>
+                        @if ($me->hasPermission('files.analytics'))
+                            <a href="{{ route('files.analytics') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📊 {{ __('إحصائيات الملفات') }}</a>
+                        @endif
+                        @if ($me->hasPermission('files.search_content'))
+                            <a href="{{ route('search.content') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📄 {{ __('البحث داخل الملفات') }}</a>
+                        @endif
                     </div>
                 </div>
 
@@ -813,10 +893,16 @@
                             </div>
                         </div>
                         <div x-show="isOpen('treasury')" class="grid grid-cols-2 gap-1.5 border-t border-slate-100 p-2">
-                            <a href="{{ route('treasury.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📒 {{ __('يومية الخزنة') }}</a>
-                            <a href="{{ route('treasury.analytics') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📈 {{ __('إحصائيات الخزنة') }}</a>
-                            <a href="{{ route('treasury.archive') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🗂️ {{ __('أرشيف الخزنة') }}</a>
-                            @if ($me->isAdmin())
+                            @if ($me->hasPermission('treasury.view'))
+                                <a href="{{ route('treasury.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📒 {{ __('يومية الخزنة') }}</a>
+                            @endif
+                            @if ($me->hasPermission('treasury.analytics'))
+                                <a href="{{ route('treasury.analytics') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📈 {{ __('إحصائيات الخزنة') }}</a>
+                            @endif
+                            @if ($me->hasPermission('treasury.archive'))
+                                <a href="{{ route('treasury.archive') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🗂️ {{ __('أرشيف الخزنة') }}</a>
+                            @endif
+                            @if ($me->hasPermission('treasury.settings'))
                                 <a href="{{ route('treasury.settings.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">⚙️ {{ __('إعدادات الخزنة') }}</a>
                             @endif
                         </div>
@@ -835,14 +921,30 @@
                             </div>
                         </div>
                         <div x-show="isOpen('hr')" class="grid grid-cols-2 gap-1.5 border-t border-slate-100 p-2">
-                            <a href="{{ route('hr.employees.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🧑‍💼 {{ __('الموظفون') }}</a>
-                            <a href="{{ route('hr.attendance.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🕒 {{ __('الحضور') }}</a>
-                            <a href="{{ route('hr.telecom.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📱 {{ __('فواتير الموبيل') }}</a>
-                            <a href="{{ route('hr.total_cards.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">⛽ {{ __('كروت توتال') }}</a>
-                            <a href="{{ route('hr.leaves.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🧪 {{ __('السلف والتحاليل') }}</a>
-                            <a href="{{ route('hr.payroll.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">💵 {{ __('مسير المرتبات') }}</a>
-                            <a href="{{ route('hr.analytics') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📈 {{ __('إحصائيات HR') }}</a>
-                            <a href="{{ route('hr.settings.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">⚙️ {{ __('إعدادات HR') }}</a>
+                            @if ($me->hasPermission('hr.employees'))
+                                <a href="{{ route('hr.employees.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🧑‍💼 {{ __('الموظفون') }}</a>
+                            @endif
+                            @if ($me->hasPermission('hr.attendance'))
+                                <a href="{{ route('hr.attendance.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🕒 {{ __('الحضور') }}</a>
+                            @endif
+                            @if ($me->hasPermission('hr.telecom'))
+                                <a href="{{ route('hr.telecom.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📱 {{ __('فواتير الموبيل') }}</a>
+                            @endif
+                            @if ($me->hasPermission('hr.total_cards'))
+                                <a href="{{ route('hr.total_cards.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">⛽ {{ __('كروت توتال') }}</a>
+                            @endif
+                            @if ($me->hasPermission('hr.leaves'))
+                                <a href="{{ route('hr.leaves.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🧪 {{ __('السلف والتحاليل') }}</a>
+                            @endif
+                            @if ($me->hasPermission('hr.payroll'))
+                                <a href="{{ route('hr.payroll.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">💵 {{ __('مسير المرتبات') }}</a>
+                            @endif
+                            @if ($me->hasPermission('hr.analytics'))
+                                <a href="{{ route('hr.analytics') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📈 {{ __('إحصائيات HR') }}</a>
+                            @endif
+                            @if ($me->hasPermission('hr.settings'))
+                                <a href="{{ route('hr.settings.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">⚙️ {{ __('إعدادات HR') }}</a>
+                            @endif
                         </div>
                     </div>
                 @endif
@@ -859,14 +961,30 @@
                             </div>
                         </div>
                         <div x-show="isOpen('crm')" class="grid grid-cols-2 gap-1.5 border-t border-slate-100 p-2">
-                            <a href="{{ route('crm.deals.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🗂️ {{ __('صفقات CRM') }}</a>
-                            <a href="{{ route('crm.leads.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🎯 {{ __('العملاء المحتملون') }}</a>
-                            <a href="{{ route('crm.accounts.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🏢 {{ __('الحسابات') }}</a>
-                            <a href="{{ route('crm.quotes.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🧾 {{ __('عروض الأسعار') }}</a>
-                            <a href="{{ route('crm.activities.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📅 {{ __('المتابعات') }}</a>
-                            <a href="{{ route('crm.tickets.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🎫 {{ __('الدعم الفني') }}</a>
-                            <a href="{{ route('crm.analytics') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📈 {{ __('إحصائيات CRM') }}</a>
-                            <a href="{{ route('crm.settings.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">⚙️ {{ __('إعدادات الـ CRM') }}</a>
+                            @if ($me->hasPermission('crm.deals'))
+                                <a href="{{ route('crm.deals.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🗂️ {{ __('صفقات CRM') }}</a>
+                            @endif
+                            @if ($me->hasPermission('crm.leads'))
+                                <a href="{{ route('crm.leads.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🎯 {{ __('العملاء المحتملون') }}</a>
+                            @endif
+                            @if ($me->hasPermission('crm.accounts'))
+                                <a href="{{ route('crm.accounts.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🏢 {{ __('الحسابات') }}</a>
+                            @endif
+                            @if ($me->hasPermission('crm.quotes'))
+                                <a href="{{ route('crm.quotes.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🧾 {{ __('عروض الأسعار') }}</a>
+                            @endif
+                            @if ($me->hasPermission('crm.activities'))
+                                <a href="{{ route('crm.activities.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📅 {{ __('المتابعات') }}</a>
+                            @endif
+                            @if ($me->hasPermission('crm.tickets'))
+                                <a href="{{ route('crm.tickets.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🎫 {{ __('الدعم الفني') }}</a>
+                            @endif
+                            @if ($me->hasPermission('crm.analytics'))
+                                <a href="{{ route('crm.analytics') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📈 {{ __('إحصائيات CRM') }}</a>
+                            @endif
+                            @if ($me->hasPermission('crm.settings'))
+                                <a href="{{ route('crm.settings.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">⚙️ {{ __('إعدادات الـ CRM') }}</a>
+                            @endif
                         </div>
                     </div>
                 @endif
@@ -883,15 +1001,23 @@
                             </div>
                         </div>
                         <div x-show="isOpen('tasks')" class="grid grid-cols-2 gap-1.5 border-t border-slate-100 p-2">
-                            <a href="{{ route('tasks.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📋 {{ __('المهام') }}</a>
-                            <a href="{{ route('tasks.followups') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🔔 {{ __('متابعة التاسكات') }}</a>
-                            <a href="{{ route('tasks.analytics') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📊 {{ __('إحصائيات المهام') }}</a>
-                            <a href="{{ route('tasks.settings.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">⚙️ {{ __('إعدادات المهام') }}</a>
+                            @if ($me->hasPermission('tasks.board'))
+                                <a href="{{ route('tasks.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📋 {{ __('المهام') }}</a>
+                            @endif
+                            @if ($me->hasPermission('tasks.followups'))
+                                <a href="{{ route('tasks.followups') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🔔 {{ __('متابعة التاسكات') }}</a>
+                            @endif
+                            @if ($me->hasPermission('tasks.analytics'))
+                                <a href="{{ route('tasks.analytics') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📊 {{ __('إحصائيات المهام') }}</a>
+                            @endif
+                            @if ($me->hasPermission('tasks.settings'))
+                                <a href="{{ route('tasks.settings.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">⚙️ {{ __('إعدادات المهام') }}</a>
+                            @endif
                         </div>
                     </div>
                 @endif
 
-                @if ($me->isAdmin())
+                @if ($canAdminModule)
                     <div :style="'order:' + modOrder('admin')" class="overflow-hidden rounded-xl border border-slate-200 bg-white">
                         <div class="flex items-center justify-between px-3 py-2">
                             <button type="button" @click="toggleMod('admin')" class="flex flex-1 items-center gap-2 text-start text-xs font-bold text-slate-800">
@@ -903,14 +1029,20 @@
                             </div>
                         </div>
                         <div x-show="isOpen('admin')" class="grid grid-cols-2 gap-1.5 border-t border-slate-100 p-2">
-                            <a href="{{ route('admin.dashboard') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📊 {{ __('لوحة التحكم') }}</a>
-                            <a href="{{ route('admin.users.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">👥 {{ __('المستخدمين') }}</a>
-                            <a href="{{ route('admin.groups.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🏷️ {{ __('المجموعات') }}</a>
+                            @if ($me->hasPermission('admin.dashboard'))
+                                <a href="{{ route('admin.dashboard') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📊 {{ __('لوحة التحكم') }}</a>
+                            @endif
+                            @if ($me->hasPermission('admin.users'))
+                                <a href="{{ route('admin.users.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">👥 {{ __('المستخدمين') }}</a>
+                            @endif
+                            @if ($me->hasPermission('admin.groups'))
+                                <a href="{{ route('admin.groups.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🏷️ {{ __('المجموعات') }}</a>
+                            @endif
                         </div>
                     </div>
                 @endif
 
-                @if ($me->isSuperAdmin())
+                @if ($canSuperModule)
                     <div :style="'order:' + modOrder('super')" class="overflow-hidden rounded-xl border border-amber-200 bg-white">
                         <div class="flex items-center justify-between px-3 py-2">
                             <button type="button" @click="toggleMod('super')" class="flex flex-1 items-center gap-2 text-start text-xs font-bold text-amber-800">
@@ -922,11 +1054,21 @@
                             </div>
                         </div>
                         <div x-show="isOpen('super')" class="grid grid-cols-2 gap-1.5 border-t border-amber-100 p-2">
-                            <a href="{{ route('admin.activity.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📜 {{ __('سجل النشاط') }}</a>
-                            <a href="{{ route('admin.trash.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🗑️ {{ __('سلة المحذوفات') }}</a>
-                            <a href="{{ route('admin.icons.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🎨 {{ __('إدارة الأيقونات') }}</a>
-                            <a href="{{ route('admin.languages.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🌐 {{ __('اللغات') }}</a>
-                            <a href="{{ route('admin.settings.edit') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">⚙️ {{ __('إعدادات الشركة') }}</a>
+                            @if ($me->hasPermission('admin.activity'))
+                                <a href="{{ route('admin.activity.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📜 {{ __('سجل النشاط') }}</a>
+                            @endif
+                            @if ($me->hasPermission('admin.trash'))
+                                <a href="{{ route('admin.trash.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🗑️ {{ __('سلة المحذوفات') }}</a>
+                            @endif
+                            @if ($me->hasPermission('admin.icons'))
+                                <a href="{{ route('admin.icons.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🎨 {{ __('إدارة الأيقونات') }}</a>
+                            @endif
+                            @if ($me->hasPermission('admin.languages'))
+                                <a href="{{ route('admin.languages.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🌐 {{ __('اللغات') }}</a>
+                            @endif
+                            @if ($me->hasPermission('admin.settings'))
+                                <a href="{{ route('admin.settings.edit') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">⚙️ {{ __('إعدادات الشركة') }}</a>
+                            @endif
                         </div>
                     </div>
                 @endif

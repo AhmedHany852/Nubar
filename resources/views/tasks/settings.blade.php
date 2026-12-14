@@ -36,17 +36,15 @@
                     {{ __('حساب نسبة الإنجاز تلقائياً من قائمة التحقق') }}
                 </label>
 
-                @if (auth()->user()->isSuperAdmin())
+                @if (auth()->user()->hasPermission('tasks.settings'))
                     <button class="btn-brand h-9 w-full rounded-lg font-semibold">{{ __('حفظ الإعدادات') }}</button>
-                @else
-                    <p class="rounded-lg bg-slate-50 p-2 text-center text-slate-500">{{ __('التعديل متاح للسوبر أدمن فقط') }}</p>
                 @endif
             </form>
         </div>
 
         {{-- Task Boards Management --}}
         <div class="space-y-5 lg:col-span-2">
-            @if (auth()->user()->isSuperAdmin())
+            @if (auth()->user()->hasPermission('tasks.settings'))
                 <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h2 class="mb-3 text-sm font-bold text-slate-900">➕ {{ __('إضافة لوحة مهام جديدة') }}</h2>
                     <form method="POST" action="{{ route('tasks.settings.boards.store') }}" class="grid gap-3 text-xs sm:grid-cols-6">
@@ -101,7 +99,7 @@
                                 <span class="rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-700 tabular-nums">
                                     {{ $b->tasks_count }} {{ __('مهمة') }}
                                 </span>
-                                @if (auth()->user()->isSuperAdmin())
+                                @if (auth()->user()->hasPermission('tasks.settings'))
                                     <form method="POST" action="{{ route('tasks.settings.boards.destroy', $b) }}"
                                           onsubmit="return confirm(@js(__('حذف هذه اللوحة؟')))">
                                         @csrf @method('DELETE')

@@ -55,7 +55,7 @@ class FolderController extends Controller
                 $files = collect();
             }
             $canEdit = $user->canAccessTreasury();
-        } elseif ($user->isAdmin()) {
+        } elseif ($user->isAdmin() || $user->hasPermission('files.root_manage')) {
             $folders = Folder::whereNull('parent_id')->with('icon')->orderBy('name')->get();
             $files = \App\Models\StoredFile::whereNull('folder_id')->with('icon')->orderBy('name')->get();
             $canEdit = true;
@@ -98,7 +98,7 @@ class FolderController extends Controller
             if ($module !== Folder::MODULE_ARCHIVE) {
                 abort_unless($user->canAccessModule($module), 403);
             } else {
-                abort_unless($user->isAdmin(), 403, __('الادمن بس ينشئ فولدرات رئيسية'));
+                abort_unless($user->isAdmin() || $user->hasPermission('files.root_manage'), 403, __('الادمن بس ينشئ فولدرات رئيسية'));
             }
         }
 
@@ -168,7 +168,7 @@ class FolderController extends Controller
             if ($newModule !== Folder::MODULE_ARCHIVE) {
                 abort_unless($user->isAdmin() || $user->canAccessModule($newModule), 403);
             } else {
-                abort_unless($user->isAdmin(), 403, __('الادمن بس ينقل للرئيسية'));
+                abort_unless($user->isAdmin() || $user->hasPermission('files.root_manage'), 403, __('الادمن بس ينقل للرئيسية'));
             }
         }
 

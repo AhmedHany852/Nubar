@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\PermissionCatalog;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -20,7 +21,7 @@ class User extends Authenticatable
     public const ROLE_ADMIN = 'admin';
     public const ROLE_USER  = 'user';
 
-    protected $fillable = ['name', 'email', 'password', 'locale', 'can_access_treasury', 'can_access_home', 'can_access_hr', 'can_access_crm', 'can_access_tasks'];
+    protected $fillable = ['name', 'email', 'password', 'locale', 'can_access_treasury', 'can_access_home', 'can_access_hr', 'can_access_crm', 'can_access_tasks', 'permissions'];
 
     protected $hidden = ['password', 'remember_token'];
 
@@ -28,6 +29,8 @@ class User extends Authenticatable
     private static ?bool $hrColumnCache = null;
     private static ?bool $crmColumnCache = null;
     private static ?bool $tasksColumnCache = null;
+    private static ?bool $permissionsColumnCache = null;
+    private ?array $resolvedPermissionsCache = null;
 
     protected function casts(): array
     {
@@ -41,6 +44,7 @@ class User extends Authenticatable
             'can_access_hr'       => 'boolean',
             'can_access_crm'      => 'boolean',
             'can_access_tasks'    => 'boolean',
+            'permissions'         => 'array',
         ];
     }
 
@@ -131,6 +135,28 @@ class User extends Authenticatable
         }
     }
 
+    public static function hasPermissionsColumn(): bool
+    {
+        if (self::$permissionsColumnCache === true) {
+            return true;
+        }
+
+        try {
+            if (Schema::hasColumn('users', 'permissions')) {
+                return self::$permissionsColumnCache = true;
+            }
+
+            Schema::table('users', function (Blueprint $table) {
+                $after = Schema::hasColumn('users', 'can_access_tasks') ? 'can_access_tasks' : 'can_access_treasury';
+                $table->json('permissions')->nullable()->after($after);
+            });
+
+            return self::$permissionsColumnCache = Schema::hasColumn('users', 'permissions');
+        } catch (\Throwable) {
+            return self::$permissionsColumnCache = false;
+        }
+    }
+
     public function isSuperAdmin(): bool
     {
         return $this->role === self::ROLE_SUPER;
@@ -141,29 +167,136 @@ class User extends Authenticatable
         return in_array($this->role, [self::ROLE_SUPER, self::ROLE_ADMIN], true);
     }
 
+    public function directConfiguredPermissions(): array
+    {
+        $direct = [];
+        $hasExplicit = self::hasPermissionsColumn() && $this->permissions !== null;
+
+        if ($hasExplicit) {
+            foreach ((array) $this->permissions as $p) {
+                if (is_string($p) && $p !== '') {
+                    $direct[] = $p;
+                }
+            }
+        } else {
+            if (self::hasHomeColumn() && (bool) $this->can_access_home) {
+                $direct[] = 'home.view';
+            }
+            if ((bool) $this->can_access_treasury) {
+                $direct = array_merge($direct, ['treasury.view', 'treasury.analytics', 'treasury.archive']);
+            }
+            if (self::hasHrColumn() && (bool) $this->can_access_hr) {
+                $direct = array_merge($direct, PermissionCatalog::moduleKeys('hr'));
+            }
+            if (self::hasCrmColumn() && (bool) $this->can_access_crm) {
+                $direct = array_merge($direct, PermissionCatalog::moduleKeys('crm'));
+            }
+            if (self::hasTasksColumn() && (bool) $this->can_access_tasks) {
+                $direct = array_merge($direct, PermissionCatalog::moduleKeys('tasks'));
+            }
+        }
+
+        try {
+            foreach (array_keys(Folder::registeredModules()) as $slug) {
+                if (in_array($slug, [Folder::MODULE_ARCHIVE, Folder::MODULE_TREASURY, Folder::MODULE_HR, Folder::MODULE_CRM, Folder::MODULE_TASKS], true)) {
+                    continue;
+                }
+                $col = 'can_access_' . \Illuminate\Support\Str::snake($slug);
+                if (Schema::hasColumn('users', $col) && (bool) $this->getAttribute($col)) {
+                    $direct[] = $slug . '.view';
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        return array_values(array_unique($direct));
+    }
+
+    public function groupPermissions(): array
+    {
+        if (!Group::hasPermissionsColumn()) {
+            return [];
+        }
+
+        $groups = $this->relationLoaded('groups')
+            ? $this->groups
+            : $this->groups()->get(['groups.id', 'groups.permissions']);
+
+        $perms = [];
+        foreach ($groups as $g) {
+            foreach ((array) ($g->permissions ?? []) as $p) {
+                if (is_string($p) && $p !== '') {
+                    $perms[] = $p;
+                }
+            }
+        }
+
+        return array_values(array_unique($perms));
+    }
+
+    public function allPermissions(): array
+    {
+        if ($this->resolvedPermissionsCache !== null) {
+            return $this->resolvedPermissionsCache;
+        }
+
+        return $this->resolvedPermissionsCache = array_values(array_unique(array_merge(
+            $this->directConfiguredPermissions(),
+            $this->groupPermissions()
+        )));
+    }
+
+    public function clearPermissionsCache(): void
+    {
+        $this->resolvedPermissionsCache = null;
+    }
+
+    public function hasPermission(string $permission): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+        if ($this->isAdmin() && !PermissionCatalog::isSuperOnly($permission)) {
+            return true;
+        }
+
+        return in_array($permission, $this->allPermissions(), true);
+    }
+
+    public function hasAnyPermission(array $permissions): bool
+    {
+        foreach ($permissions as $p) {
+            if (is_string($p) && $this->hasPermission($p)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function canAccessTreasury(): bool
     {
-        return $this->isAdmin() || (bool) $this->can_access_treasury;
+        return $this->hasAnyPermission(PermissionCatalog::moduleKeys('treasury'));
     }
 
     public function canAccessHome(): bool
     {
-        return $this->isAdmin() || (self::hasHomeColumn() && (bool) $this->can_access_home);
+        return $this->hasPermission('home.view');
     }
 
     public function canAccessHr(): bool
     {
-        return $this->isAdmin() || (self::hasHrColumn() && (bool) $this->can_access_hr);
+        return $this->hasAnyPermission(PermissionCatalog::moduleKeys('hr'));
     }
 
     public function canAccessCrm(): bool
     {
-        return $this->isAdmin() || (self::hasCrmColumn() && (bool) $this->can_access_crm);
+        return $this->hasAnyPermission(PermissionCatalog::moduleKeys('crm'));
     }
 
     public function canAccessTasks(): bool
     {
-        return $this->isAdmin() || (self::hasTasksColumn() && (bool) $this->can_access_tasks);
+        return $this->hasAnyPermission(PermissionCatalog::moduleKeys('tasks'));
     }
 
     public function canAccessModule(string $module): bool
@@ -173,6 +306,11 @@ class User extends Authenticatable
             return true;
         }
         if ($this->isAdmin()) {
+            return true;
+        }
+
+        $modKeys = PermissionCatalog::moduleKeys($key);
+        if (!empty($modKeys) && $this->hasAnyPermission($modKeys)) {
             return true;
         }
 
@@ -206,8 +344,11 @@ class User extends Authenticatable
         if ($this->isSuperAdmin()) {
             return true;
         }
+        if ($this->isAdmin()) {
+            return $target->role === self::ROLE_USER;
+        }
 
-        return $this->isAdmin() && $target->role === self::ROLE_USER;
+        return $this->hasPermission('admin.users') && $target->role === self::ROLE_USER;
     }
 
     public function roleLabel(): string

@@ -47,12 +47,12 @@ class AppServiceProvider extends ServiceProvider
             $request = request();
             $data = $request->attributes->get('dms_view_data');
             if (!$data) {
-                $root = $user->isAdmin()
+                $root = ($user->isAdmin() || $user->hasPermission('files.root_manage'))
                     ? Folder::whereNull('parent_id')
                     : app(AccessService::class)->topLevelFolders($user);
 
                 $treasuryRoot = collect();
-                if ($user->canAccessTreasury() && Folder::hasModuleColumn()) {
+                if ($user->hasPermission('treasury.archive') && Folder::hasModuleColumn()) {
                     $treasuryRoot = Folder::where('module', Folder::MODULE_TREASURY)
                         ->where(function ($q) {
                             $q->whereNull('parent_id')

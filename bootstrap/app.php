@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'active'   => \App\Http\Middleware\EnsureUserIsActive::class,
             'admin'    => \App\Http\Middleware\EnsureUserIsAdmin::class,
             'super'    => \App\Http\Middleware\EnsureUserIsSuperAdmin::class,
+            'perm'     => \App\Http\Middleware\EnsurePermission::class,
             'treasury' => \App\Http\Middleware\EnsureTreasuryAccess::class,
             'hr'       => \App\Http\Middleware\EnsureHrAccess::class,
             'crm'      => \App\Http\Middleware\EnsureCrmAccess::class,

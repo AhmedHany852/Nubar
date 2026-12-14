@@ -1,12 +1,14 @@
 @php
     $isAdmin = auth()->user()->isAdmin();
+    $canManageRoot = $isAdmin || auth()->user()->hasPermission('files.root_manage');
+    $canFilesAnalytics = auth()->user()->hasPermission('files.analytics');
     $canTreasury = auth()->user()->canAccessTreasury();
     $availableModules = \App\Models\Folder::accessibleModulesFor(auth()->user());
-    $canChooseModule = count($availableModules) > 1 && ($folder || $isAdmin || !empty(auth()->user()->accessibleNonArchiveModules()));
+    $canChooseModule = count($availableModules) > 1 && ($folder || $canManageRoot || !empty(auth()->user()->accessibleNonArchiveModules()));
     $module = $module ?? \App\Models\Folder::MODULE_ARCHIVE;
     $isTreasuryArchive = $module === \App\Models\Folder::MODULE_TREASURY;
     $folderRoute = $isTreasuryArchive ? 'treasury.archive' : 'folders.show';
-    $rootTitle = $isTreasuryArchive ? __('أرشيف الخزنة') : ($isAdmin ? __('الملفات') : __('المشاركة معي'));
+    $rootTitle = $isTreasuryArchive ? __('أرشيف الخزنة') : ($canManageRoot ? __('الملفات') : __('المشاركة معي'));
     $defaultModule = $isTreasuryArchive ? \App\Models\Folder::MODULE_TREASURY : ($folder?->module ?? \App\Models\Folder::MODULE_ARCHIVE);
     $canManageFolderPermissions = $folder && ($isAdmin || ((int) $folder->created_by === (int) auth()->id() && $canEdit));
 @endphp
@@ -88,7 +90,7 @@
                 <a href="{{ route('treasury.index') }}"
                    class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm hover:bg-slate-100">📒 {{ __('يومية الخزنة') }}</a>
             @endif
-            @if (!$folder)
+            @if (!$folder && $canFilesAnalytics)
                 <a href="{{ route('files.analytics') }}"
                    class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm hover:bg-slate-100">📊 {{ __('إحصائيات الملفات') }}</a>
             @endif
@@ -228,7 +230,7 @@
     @if ($folders->isEmpty() && $files->isEmpty())
         <div class="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 py-20 text-slate-400">
             <div class="mb-3 text-6xl">📂</div>
-            @if ($folder || $isAdmin)
+            @if ($folder || $canManageRoot)
                 <p class="font-semibold">{{ __('الفولدر فاضي') }}</p>
                 @if ($canEdit) <p class="text-sm">{{ __('اسحب ملفات هنا أو اضغط «رفع ملفات»') }}</p> @endif
             @else

@@ -20,7 +20,7 @@ class TaskSettingsController extends Controller
 
     public function updateConfig(Request $request)
     {
-        abort_unless($request->user()->isSuperAdmin(), 403, __('صلاحية السوبر أدمن مطلوبة لتعديل إعدادات المهام.'));
+        abort_unless($request->user()->hasPermission('tasks.settings'), 403, __('صلاحية السوبر أدمن مطلوبة لتعديل إعدادات المهام.'));
 
         $data = $request->validate([
             'tasks_stale_days'                   => 'required|integer|min:1|max:90',

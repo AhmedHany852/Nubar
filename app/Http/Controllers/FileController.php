@@ -67,7 +67,7 @@ class FileController extends Controller
             if ($module !== StoredFile::MODULE_ARCHIVE) {
                 abort_unless($user->canAccessModule($module), 403);
             } else {
-                abort_unless($user->isAdmin(), 403, __('الادمن بس يرفع في الرئيسية'));
+                abort_unless($user->isAdmin() || $user->hasPermission('files.root_manage'), 403, __('الادمن بس يرفع في الرئيسية'));
             }
         }
 
@@ -232,7 +232,7 @@ class FileController extends Controller
             if ($newModule !== StoredFile::MODULE_ARCHIVE) {
                 abort_unless($user->isAdmin() || $user->canAccessModule($newModule), 403);
             } else {
-                abort_unless($user->isAdmin(), 403, __('الادمن بس ينقل للرئيسية'));
+                abort_unless($user->isAdmin() || $user->hasPermission('files.root_manage'), 403, __('الادمن بس ينقل للرئيسية'));
             }
         }
 
