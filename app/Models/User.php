@@ -183,7 +183,7 @@ class User extends Authenticatable
                 $direct[] = 'home.view';
             }
             if ((bool) $this->can_access_treasury) {
-                $direct = array_merge($direct, ['treasury.view', 'treasury.analytics', 'treasury.archive']);
+                $direct = array_merge($direct, ['treasury.view', 'treasury.custodies', 'treasury.sector_report', 'treasury.analytics', 'treasury.archive']);
             }
             if (self::hasHrColumn() && (bool) $this->can_access_hr) {
                 $direct = array_merge($direct, PermissionCatalog::moduleKeys('hr'));

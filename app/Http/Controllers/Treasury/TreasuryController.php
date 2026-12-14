@@ -5,10 +5,14 @@ namespace App\Http\Controllers\Treasury;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\TreasuryAttachment;
+use App\Models\TreasuryCustody;
 use App\Models\TreasuryLine;
+use App\Models\TreasuryOption;
 use App\Models\TreasurySheet;
+use App\Models\User;
 use App\Services\TreasuryFieldValidator;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * Displays the ERP treasury ledger with running balances, sheet selection, and multi-field filtering.
@@ -17,17 +21,24 @@ class TreasuryController extends Controller
 {
     public function index(Request $request, TreasuryFieldValidator $validator)
     {
-        $sheets = TreasurySheet::orderByDesc('id')->get();
+        $sheets = TreasurySheet::with(['parentSheet', 'custodian'])
+            ->orderByRaw("CASE WHEN sheet_type = 'main' THEN 0 ELSE 1 END")
+            ->orderBy('id')
+            ->get();
         $sheetId = $request->query('sheet_id');
         $activeSheet = $sheetId
             ? $sheets->firstWhere('id', (int) $sheetId)
             : $sheets->first();
 
         $baseQuery = TreasuryLine::query()
-            ->with(['attachments', 'creator', 'nubarParty', 'clientParty', 'accountOption', 'paymentMethod'])
+            ->with(['attachments', 'creator', 'nubarParty', 'clientParty', 'accountOption', 'paymentMethod', 'custody'])
             ->when($activeSheet, fn ($q) => $q->where('sheet_id', $activeSheet->id))
             ->when($request->filled('date_from'), fn ($q) => $q->whereDate('entry_date', '>=', $request->query('date_from')))
             ->when($request->filled('date_to'), fn ($q) => $q->whereDate('entry_date', '<=', $request->query('date_to')))
+            ->when($request->filled('sector'), fn ($q) => $q->where('sector', $request->query('sector')))
+            ->when($request->filled('management'), fn ($q) => $q->where('management', $request->query('management')))
+            ->when($request->filled('department'), fn ($q) => $q->where('department', $request->query('department')))
+            ->when(in_array($request->query('invoice_status'), [TreasuryLine::INVOICE_APPROVED, TreasuryLine::INVOICE_UNAPPROVED], true), fn ($q) => $q->where('invoice_status', $request->query('invoice_status')))
             ->when($request->filled('nubar_party_id'), fn ($q) => $q->where('nubar_party_id', $request->query('nubar_party_id')))
             ->when($request->filled('client_party_id'), fn ($q) => $q->where('client_party_id', $request->query('client_party_id')))
             ->when($request->filled('account_name_id'), fn ($q) => $q->where('account_name_id', $request->query('account_name_id')))
@@ -73,37 +84,97 @@ class TreasuryController extends Controller
             $line->running_balance = $running;
         }
 
+        $invoiceBreakdownRows = (clone $baseQuery)
+            ->selectRaw("COALESCE(invoice_status, 'approved') as inv_status, COUNT(*) as cnt, COALESCE(SUM(incoming_amount), 0) as total_in, COALESCE(SUM(outgoing_amount), 0) as total_out")
+            ->groupBy('inv_status')
+            ->get()
+            ->keyBy('inv_status');
+
+        $invoiceStats = [
+            'approved_count'   => (int) ($invoiceBreakdownRows->get(TreasuryLine::INVOICE_APPROVED)?->cnt ?? 0),
+            'approved_in'      => (float) ($invoiceBreakdownRows->get(TreasuryLine::INVOICE_APPROVED)?->total_in ?? 0),
+            'approved_out'     => (float) ($invoiceBreakdownRows->get(TreasuryLine::INVOICE_APPROVED)?->total_out ?? 0),
+            'unapproved_count' => (int) ($invoiceBreakdownRows->get(TreasuryLine::INVOICE_UNAPPROVED)?->cnt ?? 0),
+            'unapproved_in'    => (float) ($invoiceBreakdownRows->get(TreasuryLine::INVOICE_UNAPPROVED)?->total_in ?? 0),
+            'unapproved_out'   => (float) ($invoiceBreakdownRows->get(TreasuryLine::INVOICE_UNAPPROVED)?->total_out ?? 0),
+        ];
+
+        $sectors = TreasuryOption::active()
+            ->where('category', 'sector')
+            ->pluck('label')
+            ->merge(TreasuryLine::query()->whereNotNull('sector')->where('sector', '!=', '')->distinct()->pluck('sector'))
+            ->map(fn ($s) => trim((string) $s))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        $managements = TreasuryOption::active()
+            ->where('category', 'management')
+            ->pluck('label')
+            ->merge(
+                TreasuryLine::query()
+                    ->when($request->filled('sector'), fn ($q) => $q->where('sector', $request->query('sector')))
+                    ->whereNotNull('management')
+                    ->where('management', '!=', '')
+                    ->distinct()
+                    ->pluck('management')
+            )
+            ->map(fn ($s) => trim((string) $s))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        $openCustodiesTotal = $activeSheet
+            ? (float) TreasuryCustody::where('source_sheet_id', $activeSheet->id)->where('remaining_amount', '>', 0)->sum('remaining_amount')
+            : 0.0;
+
         return view('treasury.index', [
-            'sheets'            => $sheets,
-            'activeSheet'       => $activeSheet,
-            'lines'             => $lines,
-            'options'           => $validator->activeOptionsByCategory(),
-            'totalIn'           => $totalIn,
-            'totalOut'          => $totalOut,
-            'openingBalance'    => $opening,
-            'netBalance'        => $netBalance,
-            'allowedExtensions' => implode(',', array_map(fn ($e) => '.' . $e, TreasuryAttachment::ALLOWED_EXTENSIONS)),
+            'sheets'             => $sheets,
+            'mainSheets'         => $sheets->where('sheet_type', '!=', TreasurySheet::TYPE_SUB)->values(),
+            'users'              => User::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'activeSheet'        => $activeSheet,
+            'lines'              => $lines,
+            'options'            => $validator->activeOptionsByCategory(),
+            'sectors'            => $sectors,
+            'managements'        => $managements,
+            'invoiceStats'       => $invoiceStats,
+            'totalIn'            => $totalIn,
+            'totalOut'           => $totalOut,
+            'openingBalance'     => $opening,
+            'netBalance'         => $netBalance,
+            'openCustodiesTotal' => $openCustodiesTotal,
+            'allowedExtensions'  => implode(',', array_map(fn ($e) => '.' . $e, TreasuryAttachment::ALLOWED_EXTENSIONS)),
         ]);
     }
 
     public function storeSheet(Request $request)
     {
-        abort_unless($request->user()->isAdmin(), 403);
+        abort_unless($request->user()->isAdmin() || $request->user()->hasPermission('treasury.settings'), 403);
 
         $data = $request->validate([
-            'title'           => 'required|string|max:150',
-            'title_en'        => 'nullable|string|max:150',
-            'opening_balance' => 'required|numeric|min:-999999999999.99|max:999999999999.99',
-            'currency'        => 'required|string|max:20',
+            'title'             => 'required|string|max:150',
+            'title_en'          => 'nullable|string|max:150',
+            'sheet_type'        => ['nullable', Rule::in([TreasurySheet::TYPE_MAIN, TreasurySheet::TYPE_SUB])],
+            'parent_sheet_id'   => 'nullable|exists:treasury_sheets,id',
+            'custodian_user_id' => 'nullable|exists:users,id',
+            'opening_balance'   => 'required|numeric|min:-999999999999.99|max:999999999999.99',
+            'currency'          => 'required|string|max:20',
         ]);
 
+        $type = $data['sheet_type'] ?? TreasurySheet::TYPE_MAIN;
+
         $sheet = TreasurySheet::create([
-            'title'           => trim($data['title']),
-            'title_en'        => filled($data['title_en'] ?? null) ? trim($data['title_en']) : null,
-            'opening_balance' => $data['opening_balance'],
-            'currency'        => strtoupper($data['currency']),
-            'status'          => 'open',
-            'created_by'      => $request->user()->id,
+            'title'             => trim($data['title']),
+            'title_en'          => filled($data['title_en'] ?? null) ? trim($data['title_en']) : null,
+            'sheet_type'        => $type,
+            'parent_sheet_id'   => $type === TreasurySheet::TYPE_SUB ? ($data['parent_sheet_id'] ?? null) : null,
+            'custodian_user_id' => $data['custodian_user_id'] ?? null,
+            'opening_balance'   => $data['opening_balance'],
+            'currency'          => strtoupper($data['currency']),
+            'status'            => 'open',
+            'created_by'        => $request->user()->id,
         ]);
 
         return redirect()->route('treasury.index', ['sheet_id' => $sheet->id])
@@ -112,20 +183,28 @@ class TreasuryController extends Controller
 
     public function updateSheet(Request $request, TreasurySheet $sheet)
     {
-        abort_unless($request->user()->isAdmin(), 403);
+        abort_unless($request->user()->isAdmin() || $request->user()->hasPermission('treasury.settings'), 403);
 
         $data = $request->validate([
-            'title'           => 'required|string|max:150',
-            'title_en'        => 'nullable|string|max:150',
-            'opening_balance' => 'required|numeric|min:-999999999999.99|max:999999999999.99',
-            'currency'        => 'required|string|max:20',
+            'title'             => 'required|string|max:150',
+            'title_en'          => 'nullable|string|max:150',
+            'sheet_type'        => ['nullable', Rule::in([TreasurySheet::TYPE_MAIN, TreasurySheet::TYPE_SUB])],
+            'parent_sheet_id'   => ['nullable', 'exists:treasury_sheets,id', Rule::notIn([$sheet->id])],
+            'custodian_user_id' => 'nullable|exists:users,id',
+            'opening_balance'   => 'required|numeric|min:-999999999999.99|max:999999999999.99',
+            'currency'          => 'required|string|max:20',
         ]);
 
+        $type = $data['sheet_type'] ?? $sheet->sheet_type ?? TreasurySheet::TYPE_MAIN;
+
         $sheet->update([
-            'title'           => trim($data['title']),
-            'title_en'        => filled($data['title_en'] ?? null) ? trim($data['title_en']) : null,
-            'opening_balance' => $data['opening_balance'],
-            'currency'        => strtoupper($data['currency']),
+            'title'             => trim($data['title']),
+            'title_en'          => filled($data['title_en'] ?? null) ? trim($data['title_en']) : null,
+            'sheet_type'        => $type,
+            'parent_sheet_id'   => $type === TreasurySheet::TYPE_SUB ? ($data['parent_sheet_id'] ?? null) : null,
+            'custodian_user_id' => $data['custodian_user_id'] ?? null,
+            'opening_balance'   => $data['opening_balance'],
+            'currency'          => strtoupper($data['currency']),
         ]);
 
         ActivityLog::record('treasury_option_saved', $sheet);

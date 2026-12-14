@@ -407,6 +407,16 @@
                                 <span>📒</span><span class="truncate">{{ __('يومية الخزنة') }}</span>
                             </a>
                         @endif
+                        @if ($me->hasPermission('treasury.custodies'))
+                            <a href="{{ route('treasury.custodies.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('treasury.custodies.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🧾</span><span class="truncate">{{ __('العُهد والتسويات') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('treasury.sector_report'))
+                            <a href="{{ route('treasury.sector_report') }}" class="{{ $navLinkBase }} {{ request()->routeIs('treasury.sector_report') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>📊</span><span class="truncate">{{ __('تقارير القطاعات') }}</span>
+                            </a>
+                        @endif
                         @if ($me->hasPermission('treasury.analytics'))
                             <a href="{{ route('treasury.analytics') }}" class="{{ $navLinkBase }} {{ request()->routeIs('treasury.analytics') ? 'dms-nav-active' : $navLinkIdle }}">
                                 <span>📈</span><span class="truncate">{{ __('إحصائيات الخزنة') }}</span>
@@ -895,6 +905,12 @@
                         <div x-show="isOpen('treasury')" class="grid grid-cols-2 gap-1.5 border-t border-slate-100 p-2">
                             @if ($me->hasPermission('treasury.view'))
                                 <a href="{{ route('treasury.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📒 {{ __('يومية الخزنة') }}</a>
+                            @endif
+                            @if ($me->hasPermission('treasury.custodies'))
+                                <a href="{{ route('treasury.custodies.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🧾 {{ __('العُهد والتسويات') }}</a>
+                            @endif
+                            @if ($me->hasPermission('treasury.sector_report'))
+                                <a href="{{ route('treasury.sector_report') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📊 {{ __('تقارير القطاعات') }}</a>
                             @endif
                             @if ($me->hasPermission('treasury.analytics'))
                                 <a href="{{ route('treasury.analytics') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📈 {{ __('إحصائيات الخزنة') }}</a>

@@ -30,8 +30,15 @@
             <div class="flex flex-wrap items-center gap-2.5">
                 <h1 class="text-xl font-bold text-slate-900">{{ __('يومية الخزنة') }}</h1>
                 @if ($activeSheet)
-                    <span class="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                    <span class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-600">
                         <span>{{ $activeSheet->display_title }}</span>
+                        <span class="rounded px-1.5 py-0.5 text-[10px] font-bold {{ $activeSheet->isSub() ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800' }}">
+                            {{ $activeSheet->typeLabel() }}
+                        </span>
+                        @if ($activeSheet->custodian)
+                            <span class="text-slate-300">·</span>
+                            <span class="text-[11px] font-normal text-slate-500">{{ $activeSheet->custodian->name }}</span>
+                        @endif
                         <span class="text-slate-300">·</span>
                         <span dir="ltr">{{ $currency }}</span>
                     </span>
@@ -42,15 +49,27 @@
         <div class="flex flex-wrap items-center gap-2">
             @if ($sheets->count() > 1)
                 <form method="GET" action="{{ route('treasury.index') }}" class="inline">
-                    <select name="sheet_id" onchange="this.form.submit()" class="dms-select h-9 w-auto min-w-[150px] text-xs font-medium">
+                    <select name="sheet_id" onchange="this.form.submit()" class="dms-select h-9 w-auto min-w-[170px] text-xs font-medium">
                         @foreach ($sheets as $sh)
-                            <option value="{{ $sh->id }}" @selected($activeSheet && $activeSheet->id === $sh->id)>{{ $sh->display_title }}</option>
+                            <option value="{{ $sh->id }}" @selected($activeSheet && $activeSheet->id === $sh->id)>
+                                {{ $sh->display_title }} ({{ $sh->typeLabel() }})
+                            </option>
                         @endforeach
                     </select>
                 </form>
             @endif
 
-            @if (auth()->user()->isAdmin())
+            @if (auth()->user()->hasPermission('treasury.custodies'))
+                <a href="{{ route('treasury.custodies.index', ['source_sheet_id' => $activeSheet?->id]) }}"
+                   class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap shrink-0">
+                    <span>🧾 {{ __('العُهد والتسويات') }}</span>
+                    @if (($openCustodiesTotal ?? 0) > 0)
+                        <span class="rounded bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-bold tabular-nums">{{ number_format($openCustodiesTotal, 0) }}</span>
+                    @endif
+                </a>
+            @endif
+
+            @if (auth()->user()->isAdmin() || auth()->user()->hasPermission('treasury.settings'))
                 <button type="button" @click="newSheetModal = true"
                         class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0">
                     <span>+ {{ __('دفتر جديد') }}</span>
@@ -93,6 +112,13 @@
                class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0">
                 <span>🗂️ {{ __('أرشيف الخزنة') }}</span>
             </a>
+
+            @if (auth()->user()->hasPermission('treasury.sector_report'))
+                <a href="{{ route('treasury.sector_report', ['sheet_id' => $activeSheet?->id]) }}"
+                   class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 whitespace-nowrap shrink-0">
+                    <span>📊 {{ __('تقارير القطاعات') }}</span>
+                </a>
+            @endif
 
             <a href="{{ route('treasury.analytics') }}"
                class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0">
@@ -169,9 +195,41 @@
         </div>
     </div>
 
+    {{-- Invoice Approval Summary Strip --}}
+    <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <a href="{{ route('treasury.index', array_merge(request()->except('invoice_status', 'page'), ['invoice_status' => 'approved'])) }}"
+           class="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 transition {{ request('invoice_status') === 'approved' ? 'border-emerald-400 bg-emerald-50/70' : 'border-slate-200 bg-white hover:border-emerald-200' }}">
+            <div class="flex items-center gap-2.5">
+                <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-sm text-emerald-700">✓</span>
+                <div>
+                    <div class="text-xs font-bold text-slate-800">{{ __('فواتير معتمدة') }}</div>
+                    <div class="text-[11px] text-slate-500 tabular-nums">{{ number_format($invoiceStats['approved_count'] ?? 0) }} {{ __('قيد') }}</div>
+                </div>
+            </div>
+            <div class="flex items-center gap-4 text-xs tabular-nums">
+                <span class="font-semibold text-emerald-700" dir="ltr">+{{ number_format($invoiceStats['approved_in'] ?? 0, 2) }}</span>
+                <span class="font-semibold text-rose-700" dir="ltr">-{{ number_format($invoiceStats['approved_out'] ?? 0, 2) }}</span>
+            </div>
+        </a>
+        <a href="{{ route('treasury.index', array_merge(request()->except('invoice_status', 'page'), ['invoice_status' => 'unapproved'])) }}"
+           class="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 transition {{ request('invoice_status') === 'unapproved' ? 'border-amber-400 bg-amber-50/70' : 'border-slate-200 bg-white hover:border-amber-200' }}">
+            <div class="flex items-center gap-2.5">
+                <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-sm text-amber-700">⏳</span>
+                <div>
+                    <div class="text-xs font-bold text-slate-800">{{ __('فواتير غير معتمدة') }}</div>
+                    <div class="text-[11px] text-slate-500 tabular-nums">{{ number_format($invoiceStats['unapproved_count'] ?? 0) }} {{ __('قيد') }}</div>
+                </div>
+            </div>
+            <div class="flex items-center gap-4 text-xs tabular-nums">
+                <span class="font-semibold text-emerald-700" dir="ltr">+{{ number_format($invoiceStats['unapproved_in'] ?? 0, 2) }}</span>
+                <span class="font-semibold text-rose-700" dir="ltr">-{{ number_format($invoiceStats['unapproved_out'] ?? 0, 2) }}</span>
+            </div>
+        </a>
+    </div>
+
     {{-- Filter Bar --}}
     <form method="GET" action="{{ route('treasury.index') }}"
-          class="mb-5 grid items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
+          class="mb-5 grid items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-9">
         @if ($activeSheet)
             <input type="hidden" name="sheet_id" value="{{ $activeSheet->id }}">
         @endif
@@ -179,6 +237,32 @@
             <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('بحث') }}</label>
             <input type="search" name="q" value="{{ request('q') }}" placeholder="{{ __('بحث بالقطاع، الإدارة، الشخص، المستند...') }}"
                    class="dms-input">
+        </div>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('القطاع') }}</label>
+            <select name="sector" class="dms-select">
+                <option value="">{{ __('كل القطاعات') }}</option>
+                @foreach ($sectors as $sec)
+                    <option value="{{ $sec }}" @selected(request('sector') === $sec)>{{ $sec }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('النشاط / الإدارة') }}</label>
+            <select name="management" class="dms-select">
+                <option value="">{{ __('كل الأنشطة') }}</option>
+                @foreach ($managements as $mgmt)
+                    <option value="{{ $mgmt }}" @selected(request('management') === $mgmt)>{{ $mgmt }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('نوع الفاتورة') }}</label>
+            <select name="invoice_status" class="dms-select">
+                <option value="">{{ __('كل الفواتير') }}</option>
+                <option value="approved" @selected(request('invoice_status') === 'approved')>{{ __('فاتورة معتمدة') }}</option>
+                <option value="unapproved" @selected(request('invoice_status') === 'unapproved')>{{ __('فاتورة غير معتمدة') }}</option>
+            </select>
         </div>
         <div>
             <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('من تاريخ') }}</label>
@@ -199,7 +283,7 @@
         </div>
         <div class="flex gap-2">
             <button class="btn-brand h-10 flex-1 rounded-lg px-4 text-sm font-semibold whitespace-nowrap">{{ __('تصفية') }}</button>
-            <a href="{{ route('treasury.index') }}"
+            <a href="{{ route('treasury.index', array_filter(['sheet_id' => $activeSheet?->id])) }}"
                class="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap">
                 {{ __('إعادة ضبط') }}
             </a>
@@ -220,6 +304,7 @@
                     <th class="px-3 py-3 text-start">{{ __('اسم المنفذ') }}</th>
                     <th class="px-3 py-3 text-start">{{ __('اسم المستقبل') }}</th>
                     <th class="px-3 py-3 text-start">{{ __('المستند') }}</th>
+                    <th class="px-3 py-3 text-start">{{ __('نوع الفاتورة') }}</th>
                     <th class="px-3 py-3 text-end">{{ __('الوارد') }}</th>
                     <th class="px-3 py-3 text-end">{{ __('المنصرف') }}</th>
                     <th class="px-3 py-3 text-end">{{ __('الرصيد') }}</th>
@@ -246,7 +331,31 @@
                         <td class="px-3 py-2.5 text-slate-700">{{ $line->responsible_name }}</td>
                         <td class="px-3 py-2.5 text-slate-700">{{ $line->executor_name }}</td>
                         <td class="px-3 py-2.5 text-slate-700">{{ $line->receiver_name }}</td>
-                        <td class="px-3 py-2.5 text-slate-600">{{ $line->document_number ?: '—' }}</td>
+                        <td class="px-3 py-2.5 text-slate-600">
+                            <span>{{ $line->document_number ?: '—' }}</span>
+                            @if ($line->custody)
+                                <a href="{{ route('treasury.custodies.index', ['q' => $line->custody->custody_code]) }}"
+                                   class="ms-1 inline-flex rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 hover:bg-amber-100">
+                                    {{ $line->custody->custody_code }}
+                                </a>
+                            @endif
+                        </td>
+                        <td class="px-3 py-2.5">
+                            <form method="POST" action="{{ route('treasury.lines.toggle_invoice', $line) }}" class="inline">
+                                @csrf @method('PATCH')
+                                @if ($line->isApprovedInvoice())
+                                    <button type="submit" title="{{ __('اضغط لتحويلها إلى غير معتمدة') }}"
+                                            class="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100">
+                                        <span>✓</span><span>{{ __('معتمدة') }}</span>
+                                    </button>
+                                @else
+                                    <button type="submit" title="{{ __('اضغط لاعتماد الفاتورة') }}"
+                                            class="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100">
+                                        <span>⏳</span><span>{{ __('غير معتمدة') }}</span>
+                                    </button>
+                                @endif
+                            </form>
+                        </td>
                         <td class="px-3 py-2.5 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format((float) $line->incoming_amount, 2) }}</td>
                         <td class="px-3 py-2.5 text-end font-semibold text-rose-700 tabular-nums">{{ number_format((float) $line->outgoing_amount, 2) }}</td>
                         <td class="px-3 py-2.5 text-end font-bold text-slate-900 tabular-nums">{{ number_format((float) ($line->running_balance ?? 0), 2) }}</td>
@@ -289,6 +398,7 @@
                                         'executor_name' => $line->executor_name,
                                         'receiver_name' => $line->receiver_name,
                                         'document_number' => $line->document_number,
+                                        'invoice_status' => $line->invoice_status ?? 'approved',
                                         'incoming_amount' => $line->incoming_amount,
                                         'outgoing_amount' => $line->outgoing_amount,
                                         'nubar_party_id' => $line->nubar_party_id,
@@ -308,7 +418,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="18" class="px-4 py-12 text-center text-sm text-slate-400">
+                        <td colspan="19" class="px-4 py-12 text-center text-sm text-slate-400">
                             {{ __('لا توجد قيود في الخزنة بعد. اضغط «إضافة سطر يومية» أو استورد ملف Excel.') }}
                         </td>
                     </tr>
@@ -466,7 +576,14 @@
                         @endforeach
                     </div>
 
-                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div class="mt-4 grid gap-4 sm:grid-cols-3">
+                        <div>
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('نوع الفاتورة') }}</label>
+                            <select name="invoice_status" class="dms-select">
+                                <option value="approved" @selected(old('invoice_status', 'approved') === 'approved')>{{ __('فاتورة معتمدة') }}</option>
+                                <option value="unapproved" @selected(old('invoice_status') === 'unapproved')>{{ __('فاتورة غير معتمدة') }}</option>
+                            </select>
+                        </div>
                         <div>
                             <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('بيان / رقم المستند') }}</label>
                             <input type="text" name="document_number" value="{{ old('document_number') }}"
@@ -483,39 +600,66 @@
                 {{-- Section 4: Attachments --}}
                 <div class="border-t border-slate-100 pt-5">
                     <div class="mb-3 flex items-center justify-between gap-2">
-                        <h4 class="text-xs font-bold text-slate-500">{{ __('المرفقات') }}</h4>
+                        <h4 class="text-xs font-bold text-slate-500">{{ __('المرفقات (متعدد الملفات أو سحب وإفلات)') }}</h4>
                         <span class="text-[11px] text-slate-400">{{ __('PDF · Word · Excel · صور') }}</span>
                     </div>
                     <div class="grid gap-4 sm:grid-cols-2">
-                        <div x-data="{ count: 0, label: '' }">
+                        <div x-data="dmsMultiFiles()">
                             <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('مستندات الخزنة') }}</label>
-                            <label class="flex h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-3 text-xs transition hover:border-slate-400 hover:bg-slate-50">
-                                <span class="inline-flex items-center gap-1.5 font-semibold text-slate-700 whitespace-nowrap">
-                                    <svg class="h-4 w-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13" />
-                                    </svg>
-                                    <span>{{ __('اختر ملفات') }}</span>
-                                </span>
-                                <span class="truncate text-slate-400" :class="count > 0 ? 'font-medium text-slate-700' : 'text-slate-400'"
-                                      x-text="count > 0 ? label : @js(__('لم يتم اختيار ملفات'))"></span>
-                                <input type="file" name="treasury_docs[]" multiple accept="{{ $allowedExtensions }}" class="sr-only"
-                                       @change="count = $event.target.files.length; label = count === 1 ? $event.target.files[0].name : count + ' ' + @js(__('ملفات محددة'))">
-                            </label>
+                            <div @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="handleDrop($event)"
+                                 :class="dragging ? 'border-indigo-400 bg-indigo-50/60' : 'border-slate-300 bg-slate-50/70 hover:border-slate-400 hover:bg-slate-50'"
+                                 class="rounded-xl border border-dashed p-3 transition">
+                                <div class="flex items-center justify-between gap-2">
+                                    <button type="button" @click="$refs.fileInput.click()"
+                                            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-100">
+                                        <span>📎</span>
+                                        <span x-text="items.length ? @js(__('إضافة ملفات أخرى')) : @js(__('اختر ملفات'))"></span>
+                                    </button>
+                                    <span class="text-[11px] text-slate-400" x-text="items.length ? items.length + ' ' + @js(__('ملفات محددة')) : @js(__('اسحب الملفات هنا'))"></span>
+                                </div>
+                                <input type="file" name="treasury_docs[]" multiple accept="{{ $allowedExtensions }}" x-ref="fileInput" class="sr-only"
+                                       @change="addFiles($event.target.files)">
+                                <div x-show="items.length > 0" class="mt-2.5 max-h-28 space-y-1 overflow-y-auto">
+                                    <template x-for="(f, idx) in items" :key="f.name + f.size + idx">
+                                        <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1 text-[11px]">
+                                            <span class="truncate font-medium text-slate-700" x-text="f.name"></span>
+                                            <div class="flex shrink-0 items-center gap-1.5">
+                                                <span class="text-slate-400 tabular-nums" x-text="formatSize(f.size)"></span>
+                                                <button type="button" @click="removeAt(idx)" class="font-bold text-rose-600 hover:text-rose-800">✕</button>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
                         </div>
-                        <div x-data="{ count: 0, label: '' }">
+
+                        <div x-data="dmsMultiFiles()">
                             <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('المستندات المستلمة') }}</label>
-                            <label class="flex h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-3 text-xs transition hover:border-slate-400 hover:bg-slate-50">
-                                <span class="inline-flex items-center gap-1.5 font-semibold text-slate-700 whitespace-nowrap">
-                                    <svg class="h-4 w-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13" />
-                                    </svg>
-                                    <span>{{ __('اختر ملفات') }}</span>
-                                </span>
-                                <span class="truncate text-slate-400" :class="count > 0 ? 'font-medium text-slate-700' : 'text-slate-400'"
-                                      x-text="count > 0 ? label : @js(__('لم يتم اختيار ملفات'))"></span>
-                                <input type="file" name="received_docs[]" multiple accept="{{ $allowedExtensions }}" class="sr-only"
-                                       @change="count = $event.target.files.length; label = count === 1 ? $event.target.files[0].name : count + ' ' + @js(__('ملفات محددة'))">
-                            </label>
+                            <div @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="handleDrop($event)"
+                                 :class="dragging ? 'border-indigo-400 bg-indigo-50/60' : 'border-slate-300 bg-slate-50/70 hover:border-slate-400 hover:bg-slate-50'"
+                                 class="rounded-xl border border-dashed p-3 transition">
+                                <div class="flex items-center justify-between gap-2">
+                                    <button type="button" @click="$refs.fileInput.click()"
+                                            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-100">
+                                        <span>📎</span>
+                                        <span x-text="items.length ? @js(__('إضافة ملفات أخرى')) : @js(__('اختر ملفات'))"></span>
+                                    </button>
+                                    <span class="text-[11px] text-slate-400" x-text="items.length ? items.length + ' ' + @js(__('ملفات محددة')) : @js(__('اسحب الملفات هنا'))"></span>
+                                </div>
+                                <input type="file" name="received_docs[]" multiple accept="{{ $allowedExtensions }}" x-ref="fileInput" class="sr-only"
+                                       @change="addFiles($event.target.files)">
+                                <div x-show="items.length > 0" class="mt-2.5 max-h-28 space-y-1 overflow-y-auto">
+                                    <template x-for="(f, idx) in items" :key="f.name + f.size + idx">
+                                        <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1 text-[11px]">
+                                            <span class="truncate font-medium text-slate-700" x-text="f.name"></span>
+                                            <div class="flex shrink-0 items-center gap-1.5">
+                                                <span class="text-slate-400 tabular-nums" x-text="formatSize(f.size)"></span>
+                                                <button type="button" @click="removeAt(idx)" class="font-bold text-rose-600 hover:text-rose-800">✕</button>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -538,7 +682,7 @@
     <template x-if="editLine">
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
              @keydown.escape.window="editLine = null" @click.self="editLine = null">
-            <form method="POST" :action="editLine.action"
+            <form method="POST" :action="editLine.action" enctype="multipart/form-data"
                   class="flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl">
                 @csrf @method('PUT')
 
@@ -665,7 +809,14 @@
                             @endforeach
                         </div>
 
-                        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                        <div class="mt-4 grid gap-4 sm:grid-cols-3">
+                            <div>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('نوع الفاتورة') }}</label>
+                                <select name="invoice_status" x-model="editLine.invoice_status" class="dms-select">
+                                    <option value="approved">{{ __('فاتورة معتمدة') }}</option>
+                                    <option value="unapproved">{{ __('فاتورة غير معتمدة') }}</option>
+                                </select>
+                            </div>
                             <div>
                                 <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('بيان / رقم المستند') }}</label>
                                 <input type="text" name="document_number" x-model="editLine.document_number"
@@ -675,6 +826,72 @@
                                 <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('ملاحظات') }}</label>
                                 <input type="text" name="notes" x-model="editLine.notes"
                                        placeholder="{{ __('اختياري') }}" class="dms-input">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="border-t border-slate-100 pt-5">
+                        <div class="mb-3 flex items-center justify-between gap-2">
+                            <h4 class="text-xs font-bold text-slate-500">{{ __('إرفاق ملفات جديدة للسطر') }}</h4>
+                            <span class="text-[11px] text-slate-400">{{ __('PDF · Word · Excel · صور') }}</span>
+                        </div>
+                        <div class="grid gap-4 sm:grid-cols-2">
+                            <div x-data="dmsMultiFiles()">
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('مستندات الخزنة') }}</label>
+                                <div @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="handleDrop($event)"
+                                     :class="dragging ? 'border-indigo-400 bg-indigo-50/60' : 'border-slate-300 bg-slate-50/70 hover:border-slate-400 hover:bg-slate-50'"
+                                     class="rounded-xl border border-dashed p-3 transition">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <button type="button" @click="$refs.fileInput.click()"
+                                                class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-100">
+                                            <span>📎</span>
+                                            <span x-text="items.length ? @js(__('إضافة ملفات أخرى')) : @js(__('اختر ملفات'))"></span>
+                                        </button>
+                                        <span class="text-[11px] text-slate-400" x-text="items.length ? items.length + ' ' + @js(__('ملفات محددة')) : @js(__('اسحب الملفات هنا'))"></span>
+                                    </div>
+                                    <input type="file" name="treasury_docs[]" multiple accept="{{ $allowedExtensions }}" x-ref="fileInput" class="sr-only"
+                                           @change="addFiles($event.target.files)">
+                                    <div x-show="items.length > 0" class="mt-2.5 max-h-28 space-y-1 overflow-y-auto">
+                                        <template x-for="(f, idx) in items" :key="f.name + f.size + idx">
+                                            <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1 text-[11px]">
+                                                <span class="truncate font-medium text-slate-700" x-text="f.name"></span>
+                                                <div class="flex shrink-0 items-center gap-1.5">
+                                                    <span class="text-slate-400 tabular-nums" x-text="formatSize(f.size)"></span>
+                                                    <button type="button" @click="removeAt(idx)" class="font-bold text-rose-600 hover:text-rose-800">✕</button>
+                                                </div>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div x-data="dmsMultiFiles()">
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('المستندات المستلمة') }}</label>
+                                <div @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="handleDrop($event)"
+                                     :class="dragging ? 'border-indigo-400 bg-indigo-50/60' : 'border-slate-300 bg-slate-50/70 hover:border-slate-400 hover:bg-slate-50'"
+                                     class="rounded-xl border border-dashed p-3 transition">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <button type="button" @click="$refs.fileInput.click()"
+                                                class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-100">
+                                            <span>📎</span>
+                                            <span x-text="items.length ? @js(__('إضافة ملفات أخرى')) : @js(__('اختر ملفات'))"></span>
+                                        </button>
+                                        <span class="text-[11px] text-slate-400" x-text="items.length ? items.length + ' ' + @js(__('ملفات محددة')) : @js(__('اسحب الملفات هنا'))"></span>
+                                    </div>
+                                    <input type="file" name="received_docs[]" multiple accept="{{ $allowedExtensions }}" x-ref="fileInput" class="sr-only"
+                                           @change="addFiles($event.target.files)">
+                                    <div x-show="items.length > 0" class="mt-2.5 max-h-28 space-y-1 overflow-y-auto">
+                                        <template x-for="(f, idx) in items" :key="f.name + f.size + idx">
+                                            <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1 text-[11px]">
+                                                <span class="truncate font-medium text-slate-700" x-text="f.name"></span>
+                                                <div class="flex shrink-0 items-center gap-1.5">
+                                                    <span class="text-slate-400 tabular-nums" x-text="formatSize(f.size)"></span>
+                                                    <button type="button" @click="removeAt(idx)" class="font-bold text-rose-600 hover:text-rose-800">✕</button>
+                                                </div>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -733,22 +950,43 @@
 
                     <form method="POST" :action="'{{ url('/treasury/lines') }}/' + docsLine.id + '/attachments'" enctype="multipart/form-data"
                           class="space-y-3 border-t border-slate-100 pt-4"
-                          x-data="{ count: 0, label: '' }">
+                          x-data="dmsMultiFiles()">
                         @csrf
-                        <div class="grid gap-3 sm:grid-cols-2">
+                        <div class="grid gap-3 sm:grid-cols-3">
                             <select name="kind" class="dms-select">
                                 <option value="treasury_doc">{{ __('مستندات الخزنة') }}</option>
                                 <option value="received_doc">{{ __('المستندات المستلمة') }}</option>
                             </select>
-                            <label class="flex h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-3 text-xs transition hover:border-slate-400 hover:bg-slate-50">
-                                <span class="font-semibold text-slate-700 whitespace-nowrap">{{ __('اختر ملفات') }}</span>
-                                <span class="truncate text-slate-400" :class="count > 0 ? 'font-medium text-slate-700' : 'text-slate-400'"
-                                      x-text="count > 0 ? label : @js(__('لم يتم اختيار ملفات'))"></span>
-                                <input type="file" name="files[]" multiple required accept="{{ $allowedExtensions }}" class="sr-only"
-                                       @change="count = $event.target.files.length; label = count === 1 ? $event.target.files[0].name : count + ' ' + @js(__('ملفات محددة'))">
-                            </label>
+                            <div class="sm:col-span-2"
+                                 @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="handleDrop($event)">
+                                <div :class="dragging ? 'border-indigo-400 bg-indigo-50/60' : 'border-slate-300 bg-slate-50/70 hover:border-slate-400'"
+                                     class="flex h-10 items-center justify-between gap-2 rounded-lg border border-dashed px-3 text-xs transition">
+                                    <button type="button" @click="$refs.fileInput.click()"
+                                            class="inline-flex items-center gap-1.5 font-semibold text-slate-700 whitespace-nowrap hover:text-slate-950">
+                                        <span>📎</span>
+                                        <span x-text="items.length ? @js(__('إضافة ملفات أخرى')) : @js(__('اختر ملفات'))"></span>
+                                    </button>
+                                    <span class="truncate text-slate-400" :class="items.length > 0 ? 'font-medium text-slate-700' : 'text-slate-400'"
+                                          x-text="items.length > 0 ? (items.length + ' ' + @js(__('ملفات محددة'))) : @js(__('اسحب عدة ملفات هنا'))"></span>
+                                    <input type="file" name="files[]" multiple required accept="{{ $allowedExtensions }}" x-ref="fileInput" class="sr-only"
+                                           @change="addFiles($event.target.files)">
+                                </div>
+                            </div>
                         </div>
-                        <button class="btn-brand h-10 w-full rounded-lg text-xs font-semibold shadow-sm">{{ __('رفع مستندات جديدة') }}</button>
+                        <div x-show="items.length > 0" class="max-h-32 space-y-1 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/50 p-2">
+                            <template x-for="(f, idx) in items" :key="f.name + f.size + idx">
+                                <div class="flex items-center justify-between gap-2 rounded bg-white px-2.5 py-1 text-[11px] shadow-2xs">
+                                    <span class="truncate font-medium text-slate-700" x-text="f.name"></span>
+                                    <div class="flex shrink-0 items-center gap-2">
+                                        <span class="text-slate-400 tabular-nums" x-text="formatSize(f.size)"></span>
+                                        <button type="button" @click="removeAt(idx)" class="font-bold text-rose-600 hover:text-rose-800">✕</button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                        <button class="btn-brand h-10 w-full rounded-lg text-xs font-semibold shadow-sm">
+                            {{ __('رفع مستندات جديدة') }} <span x-show="items.length > 0" x-text="'(' + items.length + ')'"></span>
+                        </button>
                     </form>
                 </div>
             </div>
@@ -799,13 +1037,14 @@
         </form>
     </div>
 
-    @if (auth()->user()->isAdmin())
+    @if (auth()->user()->isAdmin() || auth()->user()->hasPermission('treasury.settings'))
         @if ($activeSheet)
             {{-- Edit Sheet / Opening Balance Modal --}}
             <div x-show="editSheetModal" x-cloak @keydown.escape.window="editSheetModal = false"
                  class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
                 <form method="POST" action="{{ route('treasury.sheets.update', $activeSheet) }}"
                       @click.outside="editSheetModal = false"
+                      x-data="{ sheetType: @js($activeSheet->sheet_type ?? 'main') }"
                       class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl">
                     @csrf @method('PATCH')
 
@@ -829,6 +1068,35 @@
                                 <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('اسم الدفتر (إنجليزي)') }}</label>
                                 <input type="text" name="title_en" value="{{ $activeSheet->title_en }}" maxlength="150" dir="ltr" placeholder="Ledger title in English" class="dms-input">
                             </div>
+                        </div>
+                        <div class="grid gap-4 sm:grid-cols-2">
+                            <div>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('نوع الخزنة') }}</label>
+                                <select name="sheet_type" x-model="sheetType" class="dms-select">
+                                    <option value="main">{{ __('خزنة رئيسية') }}</option>
+                                    <option value="sub">{{ __('خزنة فرعية') }}</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('أمين الخزنة') }}</label>
+                                <select name="custodian_user_id" class="dms-select">
+                                    <option value="">{{ __('غير محدد') }}</option>
+                                    @foreach ($users as $u)
+                                        <option value="{{ $u->id }}" @selected($activeSheet->custodian_user_id === $u->id)>{{ $u->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+                        <div x-show="sheetType === 'sub'">
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('تابعة للخزنة الرئيسية') }}</label>
+                            <select name="parent_sheet_id" class="dms-select">
+                                <option value="">{{ __('اختر الخزنة الرئيسية...') }}</option>
+                                @foreach ($mainSheets as $ms)
+                                    @if ($ms->id !== $activeSheet->id)
+                                        <option value="{{ $ms->id }}" @selected($activeSheet->parent_sheet_id === $ms->id)>{{ $ms->display_title }}</option>
+                                    @endif
+                                @endforeach
+                            </select>
                         </div>
                         <div class="grid gap-4 sm:grid-cols-2">
                             <div>
@@ -856,6 +1124,7 @@
              class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
             <form method="POST" action="{{ route('treasury.sheets.store') }}"
                   @click.outside="newSheetModal = false"
+                  x-data="{ sheetType: 'sub' }"
                   class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl">
                 @csrf
 
@@ -873,12 +1142,39 @@
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div>
                             <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('اسم الدفتر (عربي)') }} <span class="text-rose-500">*</span></label>
-                            <input type="text" name="title" required maxlength="150" placeholder="{{ __('يومية الخزنة') }}" class="dms-input">
+                            <input type="text" name="title" required maxlength="150" placeholder="{{ __('مثلاً: خزنة فرعية 1') }}" class="dms-input">
                         </div>
                         <div>
                             <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('اسم الدفتر (إنجليزي)') }}</label>
-                            <input type="text" name="title_en" maxlength="150" dir="ltr" placeholder="Ledger title in English" class="dms-input">
+                            <input type="text" name="title_en" maxlength="150" dir="ltr" placeholder="Sub Treasury 1" class="dms-input">
                         </div>
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('نوع الخزنة') }}</label>
+                            <select name="sheet_type" x-model="sheetType" class="dms-select">
+                                <option value="main">{{ __('خزنة رئيسية') }}</option>
+                                <option value="sub">{{ __('خزنة فرعية') }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('أمين الخزنة') }}</label>
+                            <select name="custodian_user_id" class="dms-select">
+                                <option value="">{{ __('غير محدد') }}</option>
+                                @foreach ($users as $u)
+                                    <option value="{{ $u->id }}">{{ $u->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                    <div x-show="sheetType === 'sub'">
+                        <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('تابعة للخزنة الرئيسية') }}</label>
+                        <select name="parent_sheet_id" class="dms-select">
+                            <option value="">{{ __('اختر الخزنة الرئيسية...') }}</option>
+                            @foreach ($mainSheets as $ms)
+                                <option value="{{ $ms->id }}">{{ $ms->display_title }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div>
@@ -901,6 +1197,44 @@
         </div>
     @endif
 </div>
+
+<script>
+function dmsMultiFiles() {
+    return {
+        items: [],
+        dragging: false,
+        addFiles(fileList) {
+            if (!fileList || !fileList.length) return;
+            for (let i = 0; i < fileList.length; i++) {
+                const f = fileList[i];
+                const exists = this.items.some(x => x.name === f.name && x.size === f.size && x.lastModified === f.lastModified);
+                if (!exists) this.items.push(f);
+            }
+            this.syncInput();
+        },
+        handleDrop(e) {
+            this.dragging = false;
+            this.addFiles(e.dataTransfer && e.dataTransfer.files);
+        },
+        removeAt(idx) {
+            this.items.splice(idx, 1);
+            this.syncInput();
+        },
+        syncInput() {
+            if (!this.$refs.fileInput) return;
+            const dt = new DataTransfer();
+            this.items.forEach(f => dt.items.add(f));
+            this.$refs.fileInput.files = dt.files;
+        },
+        formatSize(bytes) {
+            if (!bytes) return '0 B';
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / 1048576).toFixed(2) + ' MB';
+        }
+    };
+}
+</script>
 
 @include('partials.file-viewer')
 @endsection

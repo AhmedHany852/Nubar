@@ -115,6 +115,7 @@ Route::middleware(['auth', 'active', 'treasury'])->prefix('treasury')->name('tre
 
         Route::post('/lines', [Treasury\TreasuryLineController::class, 'store'])->name('lines.store');
         Route::put('/lines/{line}', [Treasury\TreasuryLineController::class, 'update'])->name('lines.update');
+        Route::patch('/lines/{line}/invoice-status', [Treasury\TreasuryLineController::class, 'toggleInvoiceStatus'])->name('lines.toggle_invoice');
         Route::delete('/lines/{line}', [Treasury\TreasuryLineController::class, 'destroy'])->name('lines.destroy');
 
         Route::post('/lines/{line}/attachments', [Treasury\TreasuryAttachmentController::class, 'store'])->name('attachments.store');
@@ -128,7 +129,17 @@ Route::middleware(['auth', 'active', 'treasury'])->prefix('treasury')->name('tre
         Route::post('/import', [Treasury\TreasuryExcelController::class, 'import'])->name('excel.import');
     });
 
+    Route::middleware('perm:treasury.custodies')->prefix('custodies')->name('custodies.')->group(function () {
+        Route::get('/', [Treasury\TreasuryCustodyController::class, 'index'])->name('index');
+        Route::post('/', [Treasury\TreasuryCustodyController::class, 'store'])->name('store');
+        Route::post('/{custody}/settle', [Treasury\TreasuryCustodyController::class, 'settle'])->name('settle');
+        Route::get('/settlements/{settlement}/attachment', [Treasury\TreasuryCustodyController::class, 'downloadAttachment'])->name('settlements.download');
+        Route::delete('/settlements/{settlement}', [Treasury\TreasuryCustodyController::class, 'destroySettlement'])->name('settlements.destroy');
+        Route::delete('/{custody}', [Treasury\TreasuryCustodyController::class, 'destroy'])->name('destroy');
+    });
+
     Route::get('/analytics', [AnalyticsController::class, 'treasury'])->middleware('perm:treasury.analytics')->name('analytics');
+    Route::get('/sector-report', [AnalyticsController::class, 'sectorReport'])->middleware('perm:treasury.sector_report')->name('sector_report');
     Route::get('/archive/{folder?}', [FolderController::class, 'treasuryArchive'])
         ->middleware('perm:treasury.archive')->whereNumber('folder')->name('archive');
 });

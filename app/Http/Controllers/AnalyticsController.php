@@ -6,6 +6,7 @@ use App\Models\Folder;
 use App\Models\StoredFile;
 use App\Models\TreasuryAttachment;
 use App\Models\TreasuryLine;
+use App\Models\TreasuryOption;
 use App\Models\TreasurySheet;
 use App\Models\User;
 use App\Services\AccessService;
@@ -80,9 +81,29 @@ class AnalyticsController extends Controller
             'outflow_ratio'     => 0.0,
         ];
 
+        $selectedSector = $request->filled('sector') ? trim((string) $request->query('sector')) : null;
+        $invoiceStatus = in_array($request->query('invoice_status'), [TreasuryLine::INVOICE_APPROVED, TreasuryLine::INVOICE_UNAPPROVED], true)
+            ? (string) $request->query('invoice_status')
+            : null;
+
+        $sectors = TreasuryOption::active()
+            ->where('category', 'sector')
+            ->pluck('label')
+            ->merge(TreasuryLine::query()->whereNotNull('sector')->where('sector', '!=', '')->distinct()->pluck('sector'))
+            ->map(fn ($s) => trim((string) $s))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
         $monthlySeries = ['labels' => [], 'in' => [], 'out' => [], 'net' => []];
         $accountBreakdown = collect();
         $sectorBreakdown = collect();
+        $sectorInvoiceMatrix = collect();
+        $invoiceBreakdown = [
+            'approved'   => ['count' => 0, 'in' => 0.0, 'out' => 0.0, 'net' => 0.0],
+            'unapproved' => ['count' => 0, 'in' => 0.0, 'out' => 0.0, 'net' => 0.0],
+        ];
         $paymentBreakdown = collect();
         $nubarPartyBreakdown = collect();
         $clientPartyBreakdown = collect();
@@ -96,7 +117,9 @@ class AnalyticsController extends Controller
             $baseQuery = TreasuryLine::query()
                 ->when($sheetId, fn ($q) => $q->where('sheet_id', $sheetId))
                 ->when($dateFrom, fn ($q) => $q->whereDate('entry_date', '>=', $dateFrom))
-                ->when($dateTo, fn ($q) => $q->whereDate('entry_date', '<=', $dateTo));
+                ->when($dateTo, fn ($q) => $q->whereDate('entry_date', '<=', $dateTo))
+                ->when($selectedSector, fn ($q) => $q->where('sector', $selectedSector))
+                ->when($invoiceStatus, fn ($q) => $q->where('invoice_status', $invoiceStatus));
 
             $lineStats = (clone $baseQuery)
                 ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(incoming_amount), 0) as total_in, COALESCE(SUM(outgoing_amount), 0) as total_out')
@@ -123,13 +146,15 @@ class AnalyticsController extends Controller
                 'outflow_ratio'     => $totalIn > 0 ? min(999, round(($totalOut / $totalIn) * 100, 1)) : 0.0,
             ];
 
-            $accountOptions = \App\Models\TreasuryAccountOption::all()->keyBy('id');
-            $paymentMethods = \App\Models\TreasuryPaymentMethod::all()->keyBy('id');
-            $parties = \App\Models\TreasuryParty::all()->keyBy('id');
+            $allOptions = TreasuryOption::all()->keyBy('id');
+            $accountOptions = $allOptions;
+            $paymentMethods = $allOptions;
+            $parties = $allOptions;
 
             $monthlyBuckets = [];
             $accountBuckets = [];
             $sectorBuckets = [];
+            $sectorInvoiceBuckets = [];
             $paymentBuckets = [];
             $nubarPartyBuckets = [];
             $clientPartyBuckets = [];
@@ -151,7 +176,7 @@ class AnalyticsController extends Controller
 
             (clone $baseQuery)
                 ->select([
-                    'id', 'entry_date', 'sector', 'management',
+                    'id', 'entry_date', 'sector', 'management', 'invoice_status',
                     'incoming_amount', 'outgoing_amount',
                     'nubar_party_id', 'nubar_party_label',
                     'client_party_id', 'client_party_label',
@@ -160,12 +185,50 @@ class AnalyticsController extends Controller
                 ])
                 ->orderBy('id')
                 ->chunkById(1000, function ($chunk) use (
-                    &$monthlyBuckets, &$accountBuckets, &$sectorBuckets, &$paymentBuckets, &$nubarPartyBuckets, &$clientPartyBuckets,
-                    $accountOptions, $paymentMethods, $parties, $pushBucket
+                    &$monthlyBuckets, &$accountBuckets, &$sectorBuckets, &$sectorInvoiceBuckets, &$invoiceBreakdown,
+                    &$paymentBuckets, &$nubarPartyBuckets, &$clientPartyBuckets,
+                    $accountOptions, $paymentMethods, $parties, $pushBucket, $fallbackLabel
                 ) {
                     foreach ($chunk as $line) {
                         $in = (float) $line->incoming_amount;
                         $out = (float) $line->outgoing_amount;
+                        $invKey = ($line->invoice_status === TreasuryLine::INVOICE_UNAPPROVED)
+                            ? TreasuryLine::INVOICE_UNAPPROVED
+                            : TreasuryLine::INVOICE_APPROVED;
+
+                        $invoiceBreakdown[$invKey]['count']++;
+                        $invoiceBreakdown[$invKey]['in'] += $in;
+                        $invoiceBreakdown[$invKey]['out'] += $out;
+                        $invoiceBreakdown[$invKey]['net'] += ($in - $out);
+
+                        $secLabel = trim((string) ($line->sector ?: $line->management)) ?: $fallbackLabel;
+                        if (!isset($sectorInvoiceBuckets[$secLabel])) {
+                            $sectorInvoiceBuckets[$secLabel] = [
+                                'sector'           => $secLabel,
+                                'count'            => 0,
+                                'approved_count'   => 0,
+                                'approved_in'      => 0.0,
+                                'approved_out'     => 0.0,
+                                'unapproved_count' => 0,
+                                'unapproved_in'    => 0.0,
+                                'unapproved_out'   => 0.0,
+                                'total_in'         => 0.0,
+                                'total_out'        => 0.0,
+                            ];
+                        }
+                        $sectorInvoiceBuckets[$secLabel]['count']++;
+                        $sectorInvoiceBuckets[$secLabel]['total_in'] += $in;
+                        $sectorInvoiceBuckets[$secLabel]['total_out'] += $out;
+                        if ($invKey === TreasuryLine::INVOICE_UNAPPROVED) {
+                            $sectorInvoiceBuckets[$secLabel]['unapproved_count']++;
+                            $sectorInvoiceBuckets[$secLabel]['unapproved_in'] += $in;
+                            $sectorInvoiceBuckets[$secLabel]['unapproved_out'] += $out;
+                        } else {
+                            $sectorInvoiceBuckets[$secLabel]['approved_count']++;
+                            $sectorInvoiceBuckets[$secLabel]['approved_in'] += $in;
+                            $sectorInvoiceBuckets[$secLabel]['approved_out'] += $out;
+                        }
+
                         $ym = $line->entry_date ? Carbon::parse($line->entry_date)->format('Y-m') : now()->format('Y-m');
                         if (!isset($monthlyBuckets[$ym])) {
                             $monthlyBuckets[$ym] = ['in' => 0.0, 'out' => 0.0];
@@ -201,7 +264,14 @@ class AnalyticsController extends Controller
             };
 
             $accountBreakdown = $finalizeBuckets($accountBuckets, 8);
-            $sectorBreakdown = $finalizeBuckets($sectorBuckets, 8);
+            $sectorBreakdown = $finalizeBuckets($sectorBuckets, 12);
+            $sectorInvoiceMatrix = collect($sectorInvoiceBuckets)
+                ->map(function ($row) {
+                    $row['net'] = $row['total_in'] - $row['total_out'];
+                    return $row;
+                })
+                ->sortByDesc(fn ($r) => $r['total_in'] + $r['total_out'])
+                ->values();
             $paymentBreakdown = $finalizeBuckets($paymentBuckets, 8);
             $nubarPartyBreakdown = $finalizeBuckets($nubarPartyBuckets, 6);
             $clientPartyBreakdown = $finalizeBuckets($clientPartyBuckets, 6);
@@ -209,6 +279,8 @@ class AnalyticsController extends Controller
             $sheetAggs = TreasuryLine::query()
                 ->when($dateFrom, fn ($q2) => $q2->whereDate('entry_date', '>=', $dateFrom))
                 ->when($dateTo, fn ($q2) => $q2->whereDate('entry_date', '<=', $dateTo))
+                ->when($selectedSector, fn ($q2) => $q2->where('sector', $selectedSector))
+                ->when($invoiceStatus, fn ($q2) => $q2->where('invoice_status', $invoiceStatus))
                 ->selectRaw('sheet_id, COUNT(*) as cnt, COALESCE(SUM(incoming_amount), 0) as total_in, COALESCE(SUM(outgoing_amount), 0) as total_out')
                 ->groupBy('sheet_id')
                 ->get()
@@ -244,8 +316,13 @@ class AnalyticsController extends Controller
             'dateTo',
             'sheets',
             'sheetId',
+            'sectors',
+            'selectedSector',
+            'invoiceStatus',
             'activeCurrency',
             'treasuryStats',
+            'invoiceBreakdown',
+            'sectorInvoiceMatrix',
             'monthlySeries',
             'accountBreakdown',
             'sectorBreakdown',
@@ -254,6 +331,221 @@ class AnalyticsController extends Controller
             'clientPartyBreakdown',
             'sheetSummaries',
             'recentLines'
+        ));
+    }
+
+    public function sectorReport(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user->canAccessTreasury(), 403);
+
+        $sheets = TreasurySheet::orderBy('id')->get();
+        $sheetId = $request->filled('sheet_id') ? (int) $request->query('sheet_id') : null;
+        if ($sheetId && !$sheets->contains('id', $sheetId)) {
+            $sheetId = null;
+        }
+
+        $dateFrom = $request->filled('date_from') ? (string) $request->query('date_from') : null;
+        $dateTo = $request->filled('date_to') ? (string) $request->query('date_to') : null;
+        $selectedSector = $request->filled('sector') ? trim((string) $request->query('sector')) : null;
+        $selectedManagement = $request->filled('management') ? trim((string) $request->query('management')) : null;
+        $selectedDepartment = $request->filled('department') ? trim((string) $request->query('department')) : null;
+        $selectedAccountId = $request->filled('account_name_id') ? (int) $request->query('account_name_id') : null;
+        $invoiceStatus = in_array($request->query('invoice_status'), [TreasuryLine::INVOICE_APPROVED, TreasuryLine::INVOICE_UNAPPROVED], true)
+            ? (string) $request->query('invoice_status')
+            : null;
+
+        $sectors = TreasuryOption::active()
+            ->where('category', 'sector')
+            ->pluck('label')
+            ->merge(TreasuryLine::query()->whereNotNull('sector')->where('sector', '!=', '')->distinct()->pluck('sector'))
+            ->map(fn ($s) => trim((string) $s))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        $managements = TreasuryLine::query()
+            ->when($selectedSector, fn ($q) => $q->where('sector', $selectedSector))
+            ->whereNotNull('management')
+            ->where('management', '!=', '')
+            ->distinct()
+            ->pluck('management')
+            ->merge($selectedSector ? collect() : TreasuryOption::active()->where('category', 'management')->pluck('label'))
+            ->map(fn ($s) => trim((string) $s))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        $departments = TreasuryLine::query()
+            ->when($selectedSector, fn ($q) => $q->where('sector', $selectedSector))
+            ->when($selectedManagement, fn ($q) => $q->where('management', $selectedManagement))
+            ->whereNotNull('department')
+            ->where('department', '!=', '')
+            ->distinct()
+            ->pluck('department')
+            ->merge(($selectedSector || $selectedManagement) ? collect() : TreasuryOption::active()->where('category', 'department')->pluck('label'))
+            ->map(fn ($s) => trim((string) $s))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        $accounts = TreasuryOption::active()
+            ->where('category', 'account_name')
+            ->orderBy('sort_order')
+            ->orderBy('label')
+            ->get();
+
+        $activeCurrency = $sheetId
+            ? ($sheets->firstWhere('id', $sheetId)?->currency ?? 'EGP')
+            : ($sheets->first()?->currency ?? 'EGP');
+
+        $baseQuery = TreasuryLine::query()
+            ->with(['sheet', 'accountOption', 'paymentMethod', 'nubarParty', 'clientParty'])
+            ->when($sheetId, fn ($q) => $q->where('sheet_id', $sheetId))
+            ->when($dateFrom, fn ($q) => $q->whereDate('entry_date', '>=', $dateFrom))
+            ->when($dateTo, fn ($q) => $q->whereDate('entry_date', '<=', $dateTo))
+            ->when($selectedSector, fn ($q) => $q->where('sector', $selectedSector))
+            ->when($selectedManagement, fn ($q) => $q->where('management', $selectedManagement))
+            ->when($selectedDepartment, fn ($q) => $q->where('department', $selectedDepartment))
+            ->when($selectedAccountId, fn ($q) => $q->where('account_name_id', $selectedAccountId))
+            ->when($invoiceStatus, fn ($q) => $q->where('invoice_status', $invoiceStatus));
+
+        $sectorSummaryMap = [];
+        $activitySummaryMap = [];
+        $accountSummaryMap = [];
+        $totals = [
+            'count'            => 0,
+            'approved_count'   => 0,
+            'approved_in'      => 0.0,
+            'approved_out'     => 0.0,
+            'unapproved_count' => 0,
+            'unapproved_in'    => 0.0,
+            'unapproved_out'   => 0.0,
+            'total_in'         => 0.0,
+            'total_out'        => 0.0,
+        ];
+
+        $accountLookup = TreasuryOption::where('category', 'account_name')->get()->keyBy('id');
+
+        $accumulateBucket = static function (array &$map, string $key, array $meta, float $in, float $out, string $invStatus): void {
+            if (!isset($map[$key])) {
+                $map[$key] = array_merge($meta, [
+                    'count'            => 0,
+                    'approved_count'   => 0,
+                    'approved_in'      => 0.0,
+                    'approved_out'     => 0.0,
+                    'unapproved_count' => 0,
+                    'unapproved_in'    => 0.0,
+                    'unapproved_out'   => 0.0,
+                    'total_in'         => 0.0,
+                    'total_out'        => 0.0,
+                ]);
+            }
+            $map[$key]['count']++;
+            $map[$key]['total_in'] += $in;
+            $map[$key]['total_out'] += $out;
+            if ($invStatus === TreasuryLine::INVOICE_UNAPPROVED) {
+                $map[$key]['unapproved_count']++;
+                $map[$key]['unapproved_in'] += $in;
+                $map[$key]['unapproved_out'] += $out;
+            } else {
+                $map[$key]['approved_count']++;
+                $map[$key]['approved_in'] += $in;
+                $map[$key]['approved_out'] += $out;
+            }
+        };
+
+        (clone $baseQuery)
+            ->select(['id', 'sector', 'management', 'department', 'account_name_id', 'account_name_label', 'invoice_status', 'incoming_amount', 'outgoing_amount'])
+            ->orderBy('id')
+            ->chunkById(1000, function ($chunk) use (&$sectorSummaryMap, &$activitySummaryMap, &$accountSummaryMap, &$totals, $accountLookup, $accumulateBucket) {
+                foreach ($chunk as $line) {
+                    $in = (float) $line->incoming_amount;
+                    $out = (float) $line->outgoing_amount;
+                    $invStatus = $line->invoice_status === TreasuryLine::INVOICE_UNAPPROVED
+                        ? TreasuryLine::INVOICE_UNAPPROVED
+                        : TreasuryLine::INVOICE_APPROVED;
+
+                    $sectorName = trim((string) $line->sector) ?: '—';
+                    $managementName = trim((string) $line->management) ?: '—';
+                    $accountName = $accountLookup->get($line->account_name_id)?->display_label
+                        ?: (trim((string) $line->account_name_label) ?: '—');
+
+                    $totals['count']++;
+                    $totals['total_in'] += $in;
+                    $totals['total_out'] += $out;
+                    if ($invStatus === TreasuryLine::INVOICE_UNAPPROVED) {
+                        $totals['unapproved_count']++;
+                        $totals['unapproved_in'] += $in;
+                        $totals['unapproved_out'] += $out;
+                    } else {
+                        $totals['approved_count']++;
+                        $totals['approved_in'] += $in;
+                        $totals['approved_out'] += $out;
+                    }
+
+                    $accumulateBucket($sectorSummaryMap, $sectorName, ['sector' => $sectorName], $in, $out, $invStatus);
+
+                    $actKey = $sectorName . '||' . $managementName;
+                    $accumulateBucket($activitySummaryMap, $actKey, [
+                        'sector'     => $sectorName,
+                        'management' => $managementName,
+                    ], $in, $out, $invStatus);
+
+                    $accKey = $sectorName . '||' . ((int) $line->account_name_id) . '||' . $accountName;
+                    $accumulateBucket($accountSummaryMap, $accKey, [
+                        'sector'          => $sectorName,
+                        'account_name_id' => $line->account_name_id,
+                        'account_name'    => $accountName,
+                    ], $in, $out, $invStatus);
+                }
+            });
+
+        $finalize = static fn (array $map) => collect($map)
+            ->map(function ($r) {
+                $r['net'] = $r['total_in'] - $r['total_out'];
+                return $r;
+            })
+            ->sortByDesc(fn ($r) => $r['total_in'] + $r['total_out'])
+            ->values();
+
+        $sectorRows = $finalize($sectorSummaryMap);
+        $activityRows = $finalize($activitySummaryMap);
+        $accountRows = $finalize($accountSummaryMap);
+
+        $totals['net'] = $totals['total_in'] - $totals['total_out'];
+
+        $lines = (clone $baseQuery)
+            ->orderBy('sector')
+            ->orderBy('management')
+            ->orderBy('entry_date')
+            ->orderBy('id')
+            ->paginate(100)
+            ->withQueryString();
+
+        return view('treasury.sector_report', compact(
+            'sheets',
+            'sheetId',
+            'dateFrom',
+            'dateTo',
+            'sectors',
+            'managements',
+            'departments',
+            'accounts',
+            'selectedSector',
+            'selectedManagement',
+            'selectedDepartment',
+            'selectedAccountId',
+            'invoiceStatus',
+            'activeCurrency',
+            'sectorRows',
+            'activityRows',
+            'accountRows',
+            'totals',
+            'lines'
         ));
     }
 

@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+/**
+ * Tracks a cash custody (petty cash) issued to a sub-treasury or an employee and its settlements.
+ */
+class TreasuryCustody extends Model
+{
+    use SoftDeletes;
+
+    public const HOLDER_SHEET = 'sheet';
+    public const HOLDER_EMPLOYEE = 'employee';
+
+    public const HOLDER_TYPES = [
+        self::HOLDER_EMPLOYEE => 'موظف',
+        self::HOLDER_SHEET    => 'خزنة فرعية',
+    ];
+
+    public const STATUS_OPEN = 'open';
+    public const STATUS_PARTIAL = 'partial';
+    public const STATUS_SETTLED = 'settled';
+
+    public const STATUSES = [
+        self::STATUS_OPEN    => 'مفتوحة',
+        self::STATUS_PARTIAL => 'مسوّاة جزئياً',
+        self::STATUS_SETTLED => 'مسوّاة بالكامل',
+    ];
+
+    protected $fillable = [
+        'custody_code',
+        'holder_type',
+        'source_sheet_id',
+        'target_sheet_id',
+        'employee_id',
+        'holder_user_id',
+        'holder_name',
+        'issued_date',
+        'due_date',
+        'issued_amount',
+        'settled_expenses_amount',
+        'returned_cash_amount',
+        'remaining_amount',
+        'status',
+        'purpose',
+        'notes',
+        'issue_source_line_id',
+        'issue_target_line_id',
+        'created_by',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'issued_date'             => 'date',
+            'due_date'                => 'date',
+            'issued_amount'           => 'decimal:2',
+            'settled_expenses_amount' => 'decimal:2',
+            'returned_cash_amount'    => 'decimal:2',
+            'remaining_amount'        => 'decimal:2',
+        ];
+    }
+
+    public function sourceSheet(): BelongsTo
+    {
+        return $this->belongsTo(TreasurySheet::class, 'source_sheet_id');
+    }
+
+    public function targetSheet(): BelongsTo
+    {
+        return $this->belongsTo(TreasurySheet::class, 'target_sheet_id');
+    }
+
+    public function employee(): BelongsTo
+    {
+        return $this->belongsTo(HrEmployee::class, 'employee_id');
+    }
+
+    public function holderUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'holder_user_id');
+    }
+
+    public function settlements(): HasMany
+    {
+        return $this->hasMany(TreasuryCustodySettlement::class, 'custody_id')->orderByDesc('settlement_date')->orderByDesc('id');
+    }
+
+    public function issueSourceLine(): BelongsTo
+    {
+        return $this->belongsTo(TreasuryLine::class, 'issue_source_line_id');
+    }
+
+    public function issueTargetLine(): BelongsTo
+    {
+        return $this->belongsTo(TreasuryLine::class, 'issue_target_line_id');
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function getDisplayHolderNameAttribute(): string
+    {
+        if ($this->holder_type === self::HOLDER_SHEET && $this->targetSheet) {
+            return $this->targetSheet->display_title;
+        }
+        if ($this->holder_type === self::HOLDER_EMPLOYEE && $this->employee) {
+            return $this->employee->display_name;
+        }
+
+        return (string) $this->holder_name;
+    }
+
+    public function recalculateTotals(): void
+    {
+        $expenses = (float) $this->settlements()
+            ->where('settlement_type', TreasuryCustodySettlement::TYPE_EXPENSE)
+            ->sum('amount');
+
+        $returned = (float) $this->settlements()
+            ->where('settlement_type', TreasuryCustodySettlement::TYPE_CASH_RETURN)
+            ->sum('amount');
+
+        $issued = (float) $this->issued_amount;
+        $remaining = max(0, round($issued - $expenses - $returned, 2));
+
+        $status = self::STATUS_OPEN;
+        if ($remaining <= 0.009) {
+            $remaining = 0.0;
+            $status = self::STATUS_SETTLED;
+        } elseif ($expenses > 0 || $returned > 0) {
+            $status = self::STATUS_PARTIAL;
+        }
+
+        $this->update([
+            'settled_expenses_amount' => round($expenses, 2),
+            'returned_cash_amount'    => round($returned, 2),
+            'remaining_amount'        => $remaining,
+            'status'                  => $status,
+        ]);
+    }
+
+    public static function generateCode(): string
+    {
+        $next = ((int) static::withTrashed()->max('id')) + 1;
+
+        return 'CST-' . str_pad((string) $next, 5, '0', STR_PAD_LEFT);
+    }
+}

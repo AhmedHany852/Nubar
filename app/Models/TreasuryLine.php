@@ -14,8 +14,17 @@ class TreasuryLine extends Model
 {
     use SoftDeletes;
 
+    public const INVOICE_APPROVED = 'approved';
+    public const INVOICE_UNAPPROVED = 'unapproved';
+
+    public const INVOICE_STATUSES = [
+        self::INVOICE_APPROVED   => 'فاتورة معتمدة',
+        self::INVOICE_UNAPPROVED => 'فاتورة غير معتمدة',
+    ];
+
     protected $fillable = [
         'sheet_id',
+        'custody_id',
         'entry_date',
         'sector',
         'management',
@@ -24,6 +33,7 @@ class TreasuryLine extends Model
         'executor_name',
         'receiver_name',
         'document_number',
+        'invoice_status',
         'incoming_amount',
         'outgoing_amount',
         'nubar_party_id',
@@ -51,6 +61,21 @@ class TreasuryLine extends Model
     public function sheet(): BelongsTo
     {
         return $this->belongsTo(TreasurySheet::class, 'sheet_id');
+    }
+
+    public function custody(): BelongsTo
+    {
+        return $this->belongsTo(TreasuryCustody::class, 'custody_id');
+    }
+
+    public function isApprovedInvoice(): bool
+    {
+        return ($this->invoice_status ?? self::INVOICE_APPROVED) === self::INVOICE_APPROVED;
+    }
+
+    public function invoiceStatusLabel(): string
+    {
+        return __(self::INVOICE_STATUSES[$this->invoice_status ?? self::INVOICE_APPROVED] ?? 'فاتورة معتمدة');
     }
 
     public function attachments(): HasMany

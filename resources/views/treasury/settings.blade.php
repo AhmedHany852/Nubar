@@ -22,15 +22,40 @@
         <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">{{ $sheets->count() }}</span>
     </div>
 
-    <form method="POST" action="{{ route('treasury.sheets.store') }}" class="mb-4 grid items-end gap-2.5 sm:grid-cols-5">
+    <form method="POST" action="{{ route('treasury.sheets.store') }}" class="mb-4 grid items-end gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
         @csrf
         <div>
             <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('اسم الدفتر (عربي)') }}</label>
-            <input type="text" name="title" required maxlength="150" placeholder="{{ __('يومية الخزنة') }}" class="dms-input">
+            <input type="text" name="title" required maxlength="150" placeholder="{{ __('مثلاً: خزنة فرعية 1') }}" class="dms-input">
         </div>
         <div>
             <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('اسم الدفتر (إنجليزي)') }}</label>
-            <input type="text" name="title_en" maxlength="150" dir="ltr" placeholder="Ledger title in English" class="dms-input">
+            <input type="text" name="title_en" maxlength="150" dir="ltr" placeholder="Sub Treasury 1" class="dms-input">
+        </div>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('نوع الخزنة') }}</label>
+            <select name="sheet_type" class="dms-select">
+                <option value="main">{{ __('خزنة رئيسية') }}</option>
+                <option value="sub">{{ __('خزنة فرعية') }}</option>
+            </select>
+        </div>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('تابعة للخزنة الرئيسية') }}</label>
+            <select name="parent_sheet_id" class="dms-select">
+                <option value="">{{ __('— رئيسية / بدون —') }}</option>
+                @foreach ($mainSheets as $ms)
+                    <option value="{{ $ms->id }}">{{ $ms->display_title }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('أمين الخزنة') }}</label>
+            <select name="custodian_user_id" class="dms-select">
+                <option value="">{{ __('غير محدد') }}</option>
+                @foreach ($users as $u)
+                    <option value="{{ $u->id }}">{{ $u->name }}</option>
+                @endforeach
+            </select>
         </div>
         <div>
             <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('الرصيد الافتتاحي') }}</label>
@@ -45,10 +70,28 @@
 
     <div class="divide-y divide-slate-100 border-t border-slate-100">
         @forelse ($sheets as $sheet)
-            <form method="POST" action="{{ route('treasury.sheets.update', $sheet) }}" class="grid items-center gap-2.5 py-3 sm:grid-cols-5">
+            <form method="POST" action="{{ route('treasury.sheets.update', $sheet) }}" class="grid items-center gap-2.5 py-3 sm:grid-cols-4 lg:grid-cols-8">
                 @csrf @method('PATCH')
                 <input type="text" name="title" value="{{ $sheet->title }}" required maxlength="150" placeholder="{{ __('الاسم (عربي)') }}" class="dms-input h-9 text-xs">
                 <input type="text" name="title_en" value="{{ $sheet->title_en }}" maxlength="150" dir="ltr" placeholder="{{ __('الاسم (إنجليزي)') }}" class="dms-input h-9 text-xs">
+                <select name="sheet_type" class="dms-select h-9 text-xs">
+                    <option value="main" @selected(($sheet->sheet_type ?? 'main') === 'main')>{{ __('خزنة رئيسية') }}</option>
+                    <option value="sub" @selected($sheet->sheet_type === 'sub')>{{ __('خزنة فرعية') }}</option>
+                </select>
+                <select name="parent_sheet_id" class="dms-select h-9 text-xs">
+                    <option value="">{{ __('— رئيسية / بدون —') }}</option>
+                    @foreach ($mainSheets as $ms)
+                        @if ($ms->id !== $sheet->id)
+                            <option value="{{ $ms->id }}" @selected($sheet->parent_sheet_id === $ms->id)>{{ $ms->display_title }}</option>
+                        @endif
+                    @endforeach
+                </select>
+                <select name="custodian_user_id" class="dms-select h-9 text-xs">
+                    <option value="">{{ __('غير محدد') }}</option>
+                    @foreach ($users as $u)
+                        <option value="{{ $u->id }}" @selected($sheet->custodian_user_id === $u->id)>{{ $u->name }}</option>
+                    @endforeach
+                </select>
                 <input type="number" step="0.01" name="opening_balance" value="{{ $sheet->opening_balance }}" required class="dms-input h-9 text-xs tabular-nums">
                 <input type="text" name="currency" value="{{ $sheet->currency }}" required maxlength="20" dir="ltr" class="dms-input h-9 text-xs">
                 <button class="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">{{ __('حفظ') }}</button>

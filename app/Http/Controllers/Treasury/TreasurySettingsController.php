@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\TreasuryOption;
 use App\Models\TreasurySheet;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -21,12 +22,17 @@ class TreasurySettingsController extends Controller
             ->get()
             ->groupBy('category');
 
-        $sheets = TreasurySheet::orderByDesc('id')->get();
+        $sheets = TreasurySheet::with(['parentSheet', 'custodian'])
+            ->orderByRaw("CASE WHEN sheet_type = 'main' THEN 0 ELSE 1 END")
+            ->orderBy('id')
+            ->get();
 
         return view('treasury.settings', [
             'categories' => TreasuryOption::CATEGORIES,
             'grouped'    => $grouped,
             'sheets'     => $sheets,
+            'mainSheets' => $sheets->where('sheet_type', '!=', TreasurySheet::TYPE_SUB)->values(),
+            'users'      => User::where('is_active', true)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

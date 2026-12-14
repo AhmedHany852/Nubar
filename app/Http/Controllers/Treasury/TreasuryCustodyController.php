@@ -1,0 +1,484 @@
+<?php
+
+namespace App\Http\Controllers\Treasury;
+
+use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
+use App\Models\HrEmployee;
+use App\Models\Setting;
+use App\Models\TreasuryCustody;
+use App\Models\TreasuryCustodySettlement;
+use App\Models\TreasuryLine;
+use App\Models\TreasuryOption;
+use App\Models\TreasurySheet;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Manages sub-treasury and employee petty-cash custodies (issue, partial/full expense settlement, cash return, and balance ledger).
+ */
+class TreasuryCustodyController extends Controller
+{
+    public function index(Request $request)
+    {
+        $sheets = TreasurySheet::with(['custodian', 'parentSheet'])->orderByRaw("CASE WHEN sheet_type = 'main' THEN 0 ELSE 1 END")->orderBy('id')->get();
+        $mainSheets = $sheets->where('sheet_type', '!=', TreasurySheet::TYPE_SUB)->values();
+        $subSheets = $sheets->where('sheet_type', TreasurySheet::TYPE_SUB)->values();
+        $employees = HrEmployee::with('department')->orderBy('name')->get(['id', 'user_id', 'department_id', 'employee_code', 'name', 'name_en', 'status']);
+        $users = User::where('is_active', true)->orderBy('name')->get(['id', 'name', 'email']);
+
+        $statusFilter = (string) $request->query('status', '');
+        $holderTypeFilter = (string) $request->query('holder_type', '');
+        $sheetFilter = $request->query('source_sheet_id');
+        $search = trim((string) $request->query('q', ''));
+        $tab = (string) $request->query('tab', 'custodies');
+
+        $query = TreasuryCustody::query()
+            ->with(['sourceSheet', 'targetSheet', 'employee.department', 'holderUser', 'settlements.targetSheet', 'settlements.creator'])
+            ->when($holderTypeFilter !== '', fn ($q) => $q->where('holder_type', $holderTypeFilter))
+            ->when($sheetFilter, fn ($q) => $q->where(function ($w) use ($sheetFilter) {
+                $w->where('source_sheet_id', $sheetFilter)->orWhere('target_sheet_id', $sheetFilter);
+            }))
+            ->when($statusFilter === 'active', fn ($q) => $q->where('remaining_amount', '>', 0))
+            ->when(in_array($statusFilter, [TreasuryCustody::STATUS_OPEN, TreasuryCustody::STATUS_PARTIAL, TreasuryCustody::STATUS_SETTLED], true), fn ($q) => $q->where('status', $statusFilter))
+            ->when($search !== '', function ($q) use ($search) {
+                $term = '%' . addcslashes($search, '%_\\') . '%';
+                $q->where(function ($w) use ($term) {
+                    $w->where('custody_code', 'like', $term)
+                        ->orWhere('holder_name', 'like', $term)
+                        ->orWhere('purpose', 'like', $term)
+                        ->orWhere('notes', 'like', $term);
+                });
+            });
+
+        $custodies = $query->orderByRaw('CASE WHEN remaining_amount > 0 THEN 0 ELSE 1 END')
+            ->orderByDesc('issued_date')
+            ->orderByDesc('id')
+            ->paginate(40)
+            ->withQueryString();
+
+        $allForStats = TreasuryCustody::with(['targetSheet', 'employee'])->get();
+
+        $kpis = [
+            'active_count'            => $allForStats->where('remaining_amount', '>', 0)->count(),
+            'active_total'            => (float) $allForStats->where('remaining_amount', '>', 0)->sum('remaining_amount'),
+            'sub_treasuries_remaining'=> (float) $allForStats->where('holder_type', TreasuryCustody::HOLDER_SHEET)->sum('remaining_amount'),
+            'employees_remaining'     => (float) $allForStats->where('holder_type', TreasuryCustody::HOLDER_EMPLOYEE)->sum('remaining_amount'),
+            'settled_total'           => (float) $allForStats->sum('settled_expenses_amount') + (float) $allForStats->sum('returned_cash_amount'),
+        ];
+
+        $balancesSummary = $allForStats
+            ->groupBy(function (TreasuryCustody $c) {
+                if ($c->holder_type === TreasuryCustody::HOLDER_SHEET && $c->target_sheet_id) {
+                    return 'sheet:' . $c->target_sheet_id;
+                }
+                if ($c->employee_id) {
+                    return 'emp:' . $c->employee_id;
+                }
+                if ($c->holder_user_id) {
+                    return 'usr:' . $c->holder_user_id;
+                }
+                return 'name:' . mb_strtolower(trim($c->holder_name), 'UTF-8');
+            })
+            ->map(function ($group) {
+                /** @var TreasuryCustody $first */
+                $first = $group->first();
+                return (object) [
+                    'holder_type'       => $first->holder_type,
+                    'holder_name'       => $first->display_holder_name,
+                    'custodies_count'   => $group->count(),
+                    'open_count'        => $group->where('remaining_amount', '>', 0)->count(),
+                    'total_issued'      => (float) $group->sum('issued_amount'),
+                    'total_expenses'    => (float) $group->sum('settled_expenses_amount'),
+                    'total_returned'    => (float) $group->sum('returned_cash_amount'),
+                    'remaining_balance' => (float) $group->sum('remaining_amount'),
+                ];
+            })
+            ->filter(function ($row) use ($holderTypeFilter, $search) {
+                if ($holderTypeFilter !== '' && $row->holder_type !== $holderTypeFilter) {
+                    return false;
+                }
+                if ($search !== '' && mb_stripos($row->holder_name, $search, 0, 'UTF-8') === false) {
+                    return false;
+                }
+                return true;
+            })
+            ->sortByDesc('remaining_balance')
+            ->values();
+
+        return view('treasury.custodies', [
+            'sheets'          => $sheets,
+            'mainSheets'      => $mainSheets,
+            'subSheets'       => $subSheets,
+            'employees'       => $employees,
+            'users'           => $users,
+            'custodies'       => $custodies,
+            'kpis'            => $kpis,
+            'balancesSummary' => $balancesSummary,
+            'tab'             => $tab,
+            'statusFilter'    => $statusFilter,
+            'holderTypeFilter'=> $holderTypeFilter,
+            'sheetFilter'     => $sheetFilter,
+            'search'          => $search,
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'holder_type'     => ['required', Rule::in([TreasuryCustody::HOLDER_EMPLOYEE, TreasuryCustody::HOLDER_SHEET])],
+            'source_sheet_id' => 'required|exists:treasury_sheets,id',
+            'target_sheet_id' => 'nullable|exists:treasury_sheets,id|different:source_sheet_id',
+            'employee_id'     => 'nullable|exists:hr_employees,id',
+            'holder_user_id'  => 'nullable|exists:users,id',
+            'holder_name'     => 'nullable|string|max:150',
+            'issued_date'     => 'required|date',
+            'due_date'        => 'nullable|date|after_or_equal:issued_date',
+            'amount'          => 'required|numeric|min:0.01|max:999999999999.99',
+            'document_number' => 'nullable|string|max:150',
+            'purpose'         => 'nullable|string|max:250',
+            'notes'           => 'nullable|string|max:2000',
+        ]);
+
+        $sourceSheet = TreasurySheet::findOrFail($data['source_sheet_id']);
+        $targetSheet = null;
+        $employee = null;
+        $holderUser = null;
+
+        if ($data['holder_type'] === TreasuryCustody::HOLDER_SHEET) {
+            if (empty($data['target_sheet_id'])) {
+                throw ValidationException::withMessages([
+                    'target_sheet_id' => [__('يجب اختيار الخزنة الفرعية المستلمة للعهدة.')],
+                ]);
+            }
+            $targetSheet = TreasurySheet::findOrFail($data['target_sheet_id']);
+            $holderName = $targetSheet->title ?: $targetSheet->display_title;
+            $holderUserId = $targetSheet->custodian_user_id;
+        } else {
+            if (!empty($data['employee_id'])) {
+                $employee = HrEmployee::with('department')->findOrFail($data['employee_id']);
+                $holderName = $employee->name;
+                $holderUserId = $employee->user_id;
+            } elseif (!empty($data['holder_user_id'])) {
+                $holderUser = User::findOrFail($data['holder_user_id']);
+                $holderName = $holderUser->name;
+                $holderUserId = $holderUser->id;
+            } elseif (filled($data['holder_name'] ?? null)) {
+                $holderName = trim((string) $data['holder_name']);
+                $holderUserId = null;
+            } else {
+                throw ValidationException::withMessages([
+                    'employee_id' => [__('يجب اختيار الموظف أو كتابة اسم مستلم العهدة.')],
+                ]);
+            }
+        }
+
+        $amount = round((float) $data['amount'], 2);
+
+        $custody = DB::transaction(function () use ($request, $data, $sourceSheet, $targetSheet, $employee, $holderUserId, $holderName, $amount) {
+            $code = TreasuryCustody::generateCode();
+            $docNo = filled($data['document_number'] ?? null) ? trim((string) $data['document_number']) : $code;
+
+            $custody = TreasuryCustody::create([
+                'custody_code'            => $code,
+                'holder_type'             => $data['holder_type'],
+                'source_sheet_id'         => $sourceSheet->id,
+                'target_sheet_id'         => $targetSheet?->id,
+                'employee_id'             => $employee?->id,
+                'holder_user_id'          => $holderUserId,
+                'holder_name'             => $holderName,
+                'issued_date'             => $data['issued_date'],
+                'due_date'                => $data['due_date'] ?? null,
+                'issued_amount'           => $amount,
+                'settled_expenses_amount' => 0,
+                'returned_cash_amount'    => 0,
+                'remaining_amount'        => $amount,
+                'status'                  => TreasuryCustody::STATUS_OPEN,
+                'purpose'                 => filled($data['purpose'] ?? null) ? trim((string) $data['purpose']) : null,
+                'notes'                   => filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null,
+                'created_by'              => $request->user()->id,
+            ]);
+
+            $deptName = $employee?->department?->name ?? __('المالية والخزنة');
+
+            $sourceLine = $this->createLedgerLine([
+                'sheet_id'         => $sourceSheet->id,
+                'custody_id'       => $custody->id,
+                'entry_date'       => $data['issued_date'],
+                'department'       => $deptName,
+                'responsible_name' => $request->user()->name,
+                'executor_name'    => $request->user()->name,
+                'receiver_name'    => $holderName,
+                'document_number'  => $docNo,
+                'incoming_amount'  => 0,
+                'outgoing_amount'  => $amount,
+                'notes'            => trim(__('صرف عهدة :code إلى :holder', ['code' => $code, 'holder' => $holderName]) . ($custody->purpose ? ' — ' . $custody->purpose : '')),
+                'created_by'       => $request->user()->id,
+            ]);
+
+            $targetLine = null;
+            if ($targetSheet) {
+                $targetLine = $this->createLedgerLine([
+                    'sheet_id'         => $targetSheet->id,
+                    'custody_id'       => $custody->id,
+                    'entry_date'       => $data['issued_date'],
+                    'department'       => __('المالية والخزنة'),
+                    'responsible_name' => $sourceSheet->title ?: $sourceSheet->display_title,
+                    'executor_name'    => $request->user()->name,
+                    'receiver_name'    => $holderName,
+                    'document_number'  => $docNo,
+                    'incoming_amount'  => $amount,
+                    'outgoing_amount'  => 0,
+                    'notes'            => trim(__('استلام عهدة :code من :source', ['code' => $code, 'source' => $sourceSheet->title ?: $sourceSheet->display_title]) . ($custody->purpose ? ' — ' . $custody->purpose : '')),
+                    'created_by'       => $request->user()->id,
+                ]);
+            }
+
+            $custody->update([
+                'issue_source_line_id' => $sourceLine->id,
+                'issue_target_line_id' => $targetLine?->id,
+            ]);
+
+            return $custody;
+        });
+
+        ActivityLog::record('treasury_custody_issued', $custody, [
+            'name'   => $custody->custody_code . ' — ' . $custody->holder_name,
+            'amount' => $amount,
+        ]);
+
+        return back()->with('success', __('تم صرف العهدة :code وتسجيل حركة الخزنة بنجاح', ['code' => $custody->custody_code]));
+    }
+
+    public function settle(Request $request, TreasuryCustody $custody)
+    {
+        $maxKb = Setting::maxUploadMb() * 1024;
+
+        $data = $request->validate([
+            'settlement_type' => ['required', Rule::in([TreasuryCustodySettlement::TYPE_EXPENSE, TreasuryCustodySettlement::TYPE_CASH_RETURN])],
+            'settlement_date' => 'required|date',
+            'amount'          => 'required|numeric|min:0.01|max:999999999999.99',
+            'target_sheet_id' => 'nullable|exists:treasury_sheets,id',
+            'document_number' => 'nullable|string|max:150',
+            'description'     => 'nullable|string|max:250',
+            'notes'           => 'nullable|string|max:2000',
+            'attachment'      => ['nullable', 'file', "max:{$maxKb}", 'mimes:pdf,jpg,jpeg,png,webp,xlsx,xls,csv,doc,docx'],
+        ]);
+
+        $amount = round((float) $data['amount'], 2);
+        $remaining = round((float) $custody->remaining_amount, 2);
+
+        if ($remaining <= 0) {
+            throw ValidationException::withMessages([
+                'amount' => [__('هذه العهدة مسوّاة بالكامل بالفعل.')],
+            ]);
+        }
+
+        if ($amount > $remaining + 0.009) {
+            throw ValidationException::withMessages([
+                'amount' => [__('مبلغ التسوية (:amount) أكبر من الرصيد المتبقي على العهدة (:remaining).', [
+                    'amount'    => number_format($amount, 2),
+                    'remaining' => number_format($remaining, 2),
+                ])],
+            ]);
+        }
+
+        $returnSheet = null;
+        if ($data['settlement_type'] === TreasuryCustodySettlement::TYPE_CASH_RETURN) {
+            $returnSheetId = $data['target_sheet_id'] ?: $custody->source_sheet_id;
+            $returnSheet = TreasurySheet::findOrFail($returnSheetId);
+            if ($custody->holder_type === TreasuryCustody::HOLDER_SHEET && $custody->target_sheet_id === $returnSheet->id) {
+                throw ValidationException::withMessages([
+                    'target_sheet_id' => [__('لا يمكن رد الفائض النقدي لنفس الخزنة الفرعية صاحبة العهدة.')],
+                ]);
+            }
+        }
+
+        DB::transaction(function () use ($request, $custody, $data, $amount, $returnSheet) {
+            $attachPath = null;
+            $attachName = null;
+            if ($request->hasFile('attachment')) {
+                $file = $request->file('attachment');
+                $ext = strtolower($file->getClientOriginalExtension());
+                $attachName = $file->getClientOriginalName();
+                $attachPath = $file->storeAs('treasury_custodies', Str::uuid() . ($ext ? '.' . $ext : ''), 'local');
+            }
+
+            $docNo = filled($data['document_number'] ?? null) ? trim((string) $data['document_number']) : $custody->custody_code;
+            $desc = filled($data['description'] ?? null) ? trim((string) $data['description']) : null;
+            $treasuryLine = null;
+            $counterLine = null;
+
+            if ($data['settlement_type'] === TreasuryCustodySettlement::TYPE_CASH_RETURN && $returnSheet) {
+                $treasuryLine = $this->createLedgerLine([
+                    'sheet_id'         => $returnSheet->id,
+                    'custody_id'       => $custody->id,
+                    'entry_date'       => $data['settlement_date'],
+                    'department'       => __('المالية والخزنة'),
+                    'responsible_name' => $custody->display_holder_name,
+                    'executor_name'    => $request->user()->name,
+                    'receiver_name'    => $request->user()->name,
+                    'document_number'  => $docNo,
+                    'incoming_amount'  => $amount,
+                    'outgoing_amount'  => 0,
+                    'notes'            => trim(__('رد نقدي من عهدة :code (:holder)', ['code' => $custody->custody_code, 'holder' => $custody->display_holder_name]) . ($desc ? ' — ' . $desc : '')),
+                    'created_by'       => $request->user()->id,
+                ]);
+
+                if ($custody->holder_type === TreasuryCustody::HOLDER_SHEET && $custody->target_sheet_id) {
+                    $counterLine = $this->createLedgerLine([
+                        'sheet_id'         => $custody->target_sheet_id,
+                        'custody_id'       => $custody->id,
+                        'entry_date'       => $data['settlement_date'],
+                        'department'       => __('المالية والخزنة'),
+                        'responsible_name' => $request->user()->name,
+                        'executor_name'    => $request->user()->name,
+                        'receiver_name'    => $returnSheet->title ?: $returnSheet->display_title,
+                        'document_number'  => $docNo,
+                        'incoming_amount'  => 0,
+                        'outgoing_amount'  => $amount,
+                        'notes'            => trim(__('رد باقي عهدة :code إلى :sheet', ['code' => $custody->custody_code, 'sheet' => $returnSheet->title ?: $returnSheet->display_title]) . ($desc ? ' — ' . $desc : '')),
+                        'created_by'       => $request->user()->id,
+                    ]);
+                }
+            }
+
+            TreasuryCustodySettlement::create([
+                'custody_id'      => $custody->id,
+                'settlement_date' => $data['settlement_date'],
+                'settlement_type' => $data['settlement_type'],
+                'amount'          => $amount,
+                'target_sheet_id' => $returnSheet?->id,
+                'document_number' => $docNo,
+                'description'     => $desc,
+                'notes'           => filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null,
+                'attachment_path' => $attachPath,
+                'attachment_name' => $attachName,
+                'treasury_line_id'=> $treasuryLine?->id,
+                'counter_line_id' => $counterLine?->id,
+                'created_by'      => $request->user()->id,
+            ]);
+
+            $custody->recalculateTotals();
+        });
+
+        $custody->refresh();
+        ActivityLog::record('treasury_custody_settled', $custody, [
+            'name'      => $custody->custody_code . ' — ' . $custody->holder_name,
+            'type'      => $data['settlement_type'],
+            'amount'    => $amount,
+            'remaining' => (float) $custody->remaining_amount,
+        ]);
+
+        return back()->with('success', $custody->remaining_amount <= 0
+            ? __('تمت تسوية العهدة :code بالكامل', ['code' => $custody->custody_code])
+            : __('تم تسجيل تسوية بمبلغ :amount — المتبقي على العهدة :remaining', [
+                'amount'    => number_format($amount, 2),
+                'remaining' => number_format((float) $custody->remaining_amount, 2),
+            ]));
+    }
+
+    public function downloadAttachment(TreasuryCustodySettlement $settlement)
+    {
+        abort_unless($settlement->attachment_path && Storage::disk('local')->exists($settlement->attachment_path), 404);
+
+        return Storage::disk('local')->download($settlement->attachment_path, $settlement->attachment_name ?: basename($settlement->attachment_path));
+    }
+
+    public function destroySettlement(TreasuryCustodySettlement $settlement)
+    {
+        $custody = $settlement->custody;
+
+        DB::transaction(function () use ($settlement, $custody) {
+            if ($settlement->treasuryLine) {
+                $settlement->treasuryLine->delete();
+            }
+            if ($settlement->counterLine) {
+                $settlement->counterLine->delete();
+            }
+            if ($settlement->attachment_path) {
+                Storage::disk('local')->delete($settlement->attachment_path);
+            }
+            $settlement->delete();
+            $custody->recalculateTotals();
+        });
+
+        ActivityLog::record('treasury_custody_settled', $custody, ['reversed_settlement' => $settlement->id]);
+
+        return back()->with('success', __('تم إلغاء حركة التسوية وإعادة حساب رصيد العهدة'));
+    }
+
+    public function destroy(TreasuryCustody $custody)
+    {
+        if ($custody->settlements()->exists()) {
+            return back()->with('error', __('لا يمكن حذف عهدة عليها حركات تسوية — قم بإلغاء حركات التسوية أولاً.'));
+        }
+
+        DB::transaction(function () use ($custody) {
+            if ($custody->issueSourceLine) {
+                $custody->issueSourceLine->delete();
+            }
+            if ($custody->issueTargetLine) {
+                $custody->issueTargetLine->delete();
+            }
+            ActivityLog::record('treasury_custody_deleted', $custody, ['name' => $custody->custody_code]);
+            $custody->delete();
+        });
+
+        return back()->with('success', __('تم حذف العهدة وقيودها المرتبطة'));
+    }
+
+    private function createLedgerLine(array $payload): TreasuryLine
+    {
+        $resolveOption = static function (string $category, array $keywords, string $fallbackLabel): array {
+            $opts = TreasuryOption::active()->where('category', $category)->orderBy('sort_order')->orderBy('id')->get();
+            foreach ($opts as $opt) {
+                foreach ($keywords as $kw) {
+                    if (mb_stripos($opt->label, $kw, 0, 'UTF-8') !== false) {
+                        return [$opt->id, $opt->label];
+                    }
+                }
+            }
+            $first = $opts->first();
+
+            return $first ? [$first->id, $first->label] : [null, $fallbackLabel];
+        };
+
+        [$nubarId, $nubarLabel] = $resolveOption('nubar_party', ['خزنة', 'نوبار', 'إدارة', 'مالية'], __('الخزنة'));
+        [$clientId, $clientLabel] = $resolveOption('client_party', ['عهد', 'موظف', 'فرع', 'داخلي'], __('عهدة داخلية'));
+        [$accountId, $accountLabel] = $resolveOption('account_name', ['عهد', 'تحويل', 'خزنة'], __('عُهد وتسويات'));
+        [$payId, $payLabel] = $resolveOption('payment_method', ['نقد', 'كاش', 'خزنة'], __('نقدي'));
+        [$sectorId, $sectorLabel] = $resolveOption('sector', ['إدار', 'مال', 'عام'], __('الإدارة العامة'));
+        [$mgmtId, $mgmtLabel] = $resolveOption('management', ['مال', 'خزنة', 'إدار'], __('الإدارة المالية'));
+
+        return TreasuryLine::create([
+            'sheet_id'             => $payload['sheet_id'],
+            'custody_id'           => $payload['custody_id'] ?? null,
+            'entry_date'           => $payload['entry_date'],
+            'sector'               => $sectorLabel,
+            'management'           => $mgmtLabel,
+            'department'           => $payload['department'],
+            'responsible_name'     => $payload['responsible_name'],
+            'executor_name'        => $payload['executor_name'],
+            'receiver_name'        => $payload['receiver_name'],
+            'document_number'      => $payload['document_number'] ?? null,
+            'incoming_amount'      => $payload['incoming_amount'],
+            'outgoing_amount'      => $payload['outgoing_amount'],
+            'nubar_party_id'       => $nubarId,
+            'nubar_party_label'    => $nubarLabel,
+            'client_party_id'      => $clientId,
+            'client_party_label'   => $clientLabel,
+            'account_name_id'      => $accountId,
+            'account_name_label'   => $accountLabel,
+            'payment_method_id'    => $payId,
+            'payment_method_label' => $payLabel,
+            'notes'                => $payload['notes'] ?? null,
+            'created_by'           => $payload['created_by'],
+        ]);
+    }
+}

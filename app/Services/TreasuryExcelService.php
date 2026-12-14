@@ -21,6 +21,7 @@ class TreasuryExcelService
         'executor_name',
         'receiver_name',
         'document_number',
+        'invoice_status',
         'incoming_amount',
         'outgoing_amount',
         'nubar_party',
@@ -41,6 +42,7 @@ class TreasuryExcelService
             'executor_name'    => __('اسم المنفذ'),
             'receiver_name'    => __('اسم المستقبل'),
             'document_number'  => __('بيان / رقم المستند'),
+            'invoice_status'   => __('نوع الفاتورة'),
             'incoming_amount'  => __('الوارد'),
             'outgoing_amount'  => __('المنصرف'),
             'nubar_party'      => __('جهة صرف/استلام نوبار'),
@@ -67,6 +69,7 @@ class TreasuryExcelService
                 $line->executor_name,
                 $line->receiver_name,
                 $line->document_number ?? '',
+                $line->invoiceStatusLabel(),
                 (float) $line->incoming_amount,
                 (float) $line->outgoing_amount,
                 $line->nubar_party_label,
@@ -78,7 +81,7 @@ class TreasuryExcelService
         }
 
         $this->writeXlsx($outputPath, [
-            ['name' => 'Treasury Ledger', 'rows' => $rows, 'numeric_cols' => [8, 9]],
+            ['name' => 'Treasury Ledger', 'rows' => $rows, 'numeric_cols' => [9, 10]],
         ]);
     }
 
@@ -103,6 +106,7 @@ class TreasuryExcelService
                 'كريم علي',
                 'محمود حسن',
                 'DOC-1001',
+                __('فاتورة معتمدة'),
                 15000,
                 0,
                 $sampleNubar,
@@ -127,7 +131,7 @@ class TreasuryExcelService
         }
 
         $this->writeXlsx($outputPath, [
-            ['name' => 'Template', 'rows' => $ledgerRows, 'numeric_cols' => [8, 9]],
+            ['name' => 'Template', 'rows' => $ledgerRows, 'numeric_cols' => [9, 10]],
             ['name' => 'Valid Options', 'rows' => $refRows, 'numeric_cols' => []],
         ]);
     }
@@ -183,6 +187,7 @@ class TreasuryExcelService
             'executor_name'    => ['executor_name', 'executor', 'اسم المنفذ', 'المنفذ'],
             'receiver_name'    => ['receiver_name', 'receiver', 'اسم المستقبل', 'المستقبل'],
             'document_number'  => ['document_number', 'document', 'بيان / رقم المستند', 'رقم المستند', 'المستند'],
+            'invoice_status'   => ['invoice_status', 'نوع الفاتوره', 'حاله الفاتوره', 'الفاتوره'],
             'incoming_amount'  => ['incoming_amount', 'incoming', 'الوارد', 'وارد'],
             'outgoing_amount'  => ['outgoing_amount', 'outgoing', 'المنصرف', 'منصرف'],
             'nubar_party'      => ['nubar_party', 'جهه صرف/استلام نوبار', 'جهه نوبار'],

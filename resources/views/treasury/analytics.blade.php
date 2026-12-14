@@ -22,6 +22,12 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2 print:hidden">
+            @if (auth()->user()->hasPermission('treasury.sector_report'))
+                <a href="{{ route('treasury.sector_report', array_filter(['sheet_id' => $sheetId, 'sector' => $selectedSector, 'invoice_status' => $invoiceStatus, 'date_from' => $dateFrom, 'date_to' => $dateTo])) }}"
+                   class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">
+                    📊 {{ __('تقارير القطاعات') }}
+                </a>
+            @endif
             <a href="{{ route('treasury.index') }}"
                class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                 📒 {{ __('يومية الخزنة') }}
@@ -43,7 +49,7 @@
         <div class="flex flex-wrap items-end gap-3">
             <div class="flex flex-wrap items-center gap-1.5">
                 @foreach ($periodLabels as $key => $label)
-                    <a href="{{ route('treasury.analytics', array_filter(['period' => $key, 'sheet_id' => $sheetId])) }}"
+                    <a href="{{ route('treasury.analytics', array_filter(['period' => $key, 'sheet_id' => $sheetId, 'sector' => $selectedSector, 'invoice_status' => $invoiceStatus])) }}"
                        class="inline-flex h-9 items-center rounded-lg border px-3 text-xs font-semibold transition {{ $period === $key ? 'border-transparent btn-brand shadow-sm' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100' }}">
                         {{ $label }}
                     </a>
@@ -51,7 +57,7 @@
             </div>
 
             @if ($sheets->isNotEmpty())
-                <div class="min-w-[180px]">
+                <div class="min-w-[160px]">
                     <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('الدفتر') }}</label>
                     <select name="sheet_id" class="dms-select h-9 text-xs">
                         <option value="">{{ __('كل الدفاتر') }}</option>
@@ -61,6 +67,25 @@
                     </select>
                 </div>
             @endif
+
+            <div class="min-w-[150px]">
+                <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('القطاع') }}</label>
+                <select name="sector" class="dms-select h-9 text-xs">
+                    <option value="">{{ __('كل القطاعات') }}</option>
+                    @foreach ($sectors as $sec)
+                        <option value="{{ $sec }}" @selected($selectedSector === $sec)>{{ $sec }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="min-w-[150px]">
+                <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('نوع الفاتورة') }}</label>
+                <select name="invoice_status" class="dms-select h-9 text-xs">
+                    <option value="">{{ __('كل الفواتير') }}</option>
+                    <option value="approved" @selected($invoiceStatus === 'approved')>{{ __('فاتورة معتمدة') }}</option>
+                    <option value="unapproved" @selected($invoiceStatus === 'unapproved')>{{ __('فاتورة غير معتمدة') }}</option>
+                </select>
+            </div>
 
             <div>
                 <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('من تاريخ') }}</label>
@@ -117,6 +142,53 @@
             </div>
             <div class="mt-2 text-xl font-bold text-slate-900 tabular-nums">{{ number_format($treasuryStats['entries_count']) }}</div>
             <div class="mt-1 text-[11px] text-slate-400">{{ __('المرفقات') }}: {{ number_format($treasuryStats['attachments_count']) }} · {{ __('متوسط الحركة') }}: {{ number_format($treasuryStats['avg_transaction'], 0) }}</div>
+        </div>
+    </div>
+
+    {{-- Approved vs Unapproved Invoices Breakdown --}}
+    <div class="grid gap-4 sm:grid-cols-2">
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 shadow-sm">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-sm text-emerald-700">✓</span>
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900">{{ __('الفواتير المعتمدة') }}</h3>
+                        <p class="text-[11px] text-slate-500">{{ number_format($invoiceBreakdown['approved']['count'] ?? 0) }} {{ __('قيد') }}</p>
+                    </div>
+                </div>
+                <div class="text-end tabular-nums">
+                    <div class="text-xs text-slate-500">{{ __('الصافي') }}</div>
+                    <div class="text-base font-bold {{ ($invoiceBreakdown['approved']['net'] ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">
+                        {{ number_format($invoiceBreakdown['approved']['net'] ?? 0, 2) }} <span class="text-[11px] font-normal">{{ $currency }}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-3 flex items-center justify-between border-t border-emerald-200/70 pt-2.5 text-xs tabular-nums">
+                <span class="text-emerald-700">{{ __('الوارد') }}: <strong>{{ number_format($invoiceBreakdown['approved']['in'] ?? 0, 2) }}</strong></span>
+                <span class="text-rose-700">{{ __('المنصرف') }}: <strong>{{ number_format($invoiceBreakdown['approved']['out'] ?? 0, 2) }}</strong></span>
+            </div>
+        </div>
+
+        <div class="rounded-xl border border-amber-200 bg-amber-50/40 p-4 shadow-sm">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-sm text-amber-800">⏳</span>
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900">{{ __('الفواتير غير المعتمدة') }}</h3>
+                        <p class="text-[11px] text-slate-500">{{ number_format($invoiceBreakdown['unapproved']['count'] ?? 0) }} {{ __('قيد') }}</p>
+                    </div>
+                </div>
+                <div class="text-end tabular-nums">
+                    <div class="text-xs text-slate-500">{{ __('الصافي') }}</div>
+                    <div class="text-base font-bold {{ ($invoiceBreakdown['unapproved']['net'] ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">
+                        {{ number_format($invoiceBreakdown['unapproved']['net'] ?? 0, 2) }} <span class="text-[11px] font-normal">{{ $currency }}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-3 flex items-center justify-between border-t border-amber-200/70 pt-2.5 text-xs tabular-nums">
+                <span class="text-emerald-700">{{ __('الوارد') }}: <strong>{{ number_format($invoiceBreakdown['unapproved']['in'] ?? 0, 2) }}</strong></span>
+                <span class="text-rose-700">{{ __('المنصرف') }}: <strong>{{ number_format($invoiceBreakdown['unapproved']['out'] ?? 0, 2) }}</strong></span>
+            </div>
         </div>
     </div>
 
@@ -190,6 +262,61 @@
             </div>
         </div>
     </div>
+
+    {{-- Per-Sector Invoice Matrix --}}
+    @if ($sectorInvoiceMatrix->isNotEmpty())
+        <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-900">📊 {{ __('تقرير كل قطاع على حدة (معتمدة مقابل غير معتمدة)') }}</h2>
+                    <p class="text-[11px] text-slate-400">{{ __('تفصيل الوارد والمنصرف لكل قطاع مع الفصل بين الفواتير المعتمدة وغير المعتمدة') }}</p>
+                </div>
+                @if (auth()->user()->hasPermission('treasury.sector_report'))
+                    <a href="{{ route('treasury.sector_report', array_filter(['sheet_id' => $sheetId, 'date_from' => $dateFrom, 'date_to' => $dateTo])) }}"
+                       class="text-xs font-semibold text-brand hover:underline">
+                        {{ __('فتح صفحة تقارير القطاعات التفصيلية') }} ←
+                    </a>
+                @endif
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-100 text-xs">
+                    <thead class="bg-slate-50 font-semibold text-slate-500">
+                        <tr>
+                            <th class="px-4 py-3 text-start">{{ __('القطاع') }}</th>
+                            <th class="px-4 py-3 text-center">{{ __('القيود') }}</th>
+                            <th class="px-4 py-3 text-end text-emerald-700">{{ __('معتمدة (وارد)') }}</th>
+                            <th class="px-4 py-3 text-end text-emerald-700">{{ __('معتمدة (منصرف)') }}</th>
+                            <th class="px-4 py-3 text-end text-amber-700">{{ __('غير معتمدة (وارد)') }}</th>
+                            <th class="px-4 py-3 text-end text-amber-700">{{ __('غير معتمدة (منصرف)') }}</th>
+                            <th class="px-4 py-3 text-end">{{ __('الصافي') }}</th>
+                            <th class="px-4 py-3 text-end print:hidden">{{ __('تقرير القطاع') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach ($sectorInvoiceMatrix as $row)
+                            <tr class="hover:bg-slate-50/70">
+                                <td class="px-4 py-3 font-bold text-slate-900">{{ $row['sector'] }}</td>
+                                <td class="px-4 py-3 text-center tabular-nums text-slate-600">{{ number_format($row['count']) }}</td>
+                                <td class="px-4 py-3 text-end tabular-nums text-emerald-700">{{ number_format($row['approved_in'], 2) }}</td>
+                                <td class="px-4 py-3 text-end tabular-nums text-rose-700">{{ number_format($row['approved_out'], 2) }}</td>
+                                <td class="px-4 py-3 text-end tabular-nums text-amber-700">{{ number_format($row['unapproved_in'], 2) }}</td>
+                                <td class="px-4 py-3 text-end tabular-nums text-amber-800">{{ number_format($row['unapproved_out'], 2) }}</td>
+                                <td class="px-4 py-3 text-end font-bold tabular-nums {{ $row['net'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}">{{ number_format($row['net'], 2) }}</td>
+                                <td class="px-4 py-3 text-end print:hidden">
+                                    @if (auth()->user()->hasPermission('treasury.sector_report'))
+                                        <a href="{{ route('treasury.sector_report', array_filter(['sector' => $row['sector'] === __('غير محدد') ? null : $row['sector'], 'sheet_id' => $sheetId, 'date_from' => $dateFrom, 'date_to' => $dateTo])) }}"
+                                           class="inline-flex rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100">
+                                            {{ __('كشف القطاع') }}
+                                        </a>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
 
     {{-- Treasury Sheets Comparison Table --}}
     @if ($sheetSummaries->isNotEmpty())

@@ -31,10 +31,12 @@ class PermissionCatalog
             'icon'       => '💰',
             'super_only' => false,
             'items'      => [
-                'treasury.view'      => 'يومية الخزنة',
-                'treasury.analytics' => 'إحصائيات الخزنة',
-                'treasury.archive'   => 'أرشيف الخزنة',
-                'treasury.settings'  => 'إعدادات الخزنة',
+                'treasury.view'          => 'يومية الخزنة',
+                'treasury.custodies'     => 'العُهد والتسويات',
+                'treasury.sector_report' => 'تقارير القطاعات والفواتير',
+                'treasury.analytics'     => 'إحصائيات الخزنة',
+                'treasury.archive'       => 'أرشيف الخزنة',
+                'treasury.settings'      => 'إعدادات الخزنة',
             ],
         ],
         'hr' => [

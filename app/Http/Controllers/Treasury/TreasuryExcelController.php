@@ -23,10 +23,27 @@ class TreasuryExcelController extends Controller
             ->when($sheetId, fn ($q) => $q->where('sheet_id', $sheetId))
             ->when($request->filled('date_from'), fn ($q) => $q->whereDate('entry_date', '>=', $request->query('date_from')))
             ->when($request->filled('date_to'), fn ($q) => $q->whereDate('entry_date', '<=', $request->query('date_to')))
+            ->when($request->filled('sector'), fn ($q) => $q->where('sector', $request->query('sector')))
+            ->when($request->filled('management'), fn ($q) => $q->where('management', $request->query('management')))
+            ->when($request->filled('department'), fn ($q) => $q->where('department', $request->query('department')))
+            ->when(in_array($request->query('invoice_status'), [TreasuryLine::INVOICE_APPROVED, TreasuryLine::INVOICE_UNAPPROVED], true), fn ($q) => $q->where('invoice_status', $request->query('invoice_status')))
             ->when($request->filled('nubar_party_id'), fn ($q) => $q->where('nubar_party_id', $request->query('nubar_party_id')))
             ->when($request->filled('client_party_id'), fn ($q) => $q->where('client_party_id', $request->query('client_party_id')))
             ->when($request->filled('account_name_id'), fn ($q) => $q->where('account_name_id', $request->query('account_name_id')))
             ->when($request->filled('payment_method_id'), fn ($q) => $q->where('payment_method_id', $request->query('payment_method_id')))
+            ->when($request->filled('q'), function ($q) use ($request) {
+                $term = '%' . addcslashes(trim((string) $request->query('q')), '%_\\') . '%';
+                $q->where(function ($w) use ($term) {
+                    $w->where('sector', 'like', $term)
+                        ->orWhere('management', 'like', $term)
+                        ->orWhere('department', 'like', $term)
+                        ->orWhere('responsible_name', 'like', $term)
+                        ->orWhere('executor_name', 'like', $term)
+                        ->orWhere('receiver_name', 'like', $term)
+                        ->orWhere('document_number', 'like', $term)
+                        ->orWhere('notes', 'like', $term);
+                });
+            })
             ->orderBy('entry_date')
             ->orderBy('id')
             ->get();

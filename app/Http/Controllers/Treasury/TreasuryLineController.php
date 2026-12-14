@@ -33,6 +33,7 @@ class TreasuryLineController extends Controller
                 'executor_name'        => $data['executor_name'],
                 'receiver_name'        => $data['receiver_name'],
                 'document_number'      => $data['document_number'] ?? null,
+                'invoice_status'       => $data['invoice_status'] ?? TreasuryLine::INVOICE_APPROVED,
                 'incoming_amount'      => $data['incoming_amount'],
                 'outgoing_amount'      => $data['outgoing_amount'],
                 'nubar_party_id'       => $data['nubar_party_id'],
@@ -71,6 +72,7 @@ class TreasuryLineController extends Controller
                 'executor_name'        => $data['executor_name'],
                 'receiver_name'        => $data['receiver_name'],
                 'document_number'      => $data['document_number'] ?? null,
+                'invoice_status'       => $data['invoice_status'] ?? $line->invoice_status ?? TreasuryLine::INVOICE_APPROVED,
                 'incoming_amount'      => $data['incoming_amount'],
                 'outgoing_amount'      => $data['outgoing_amount'],
                 'nubar_party_id'       => $data['nubar_party_id'],
@@ -91,6 +93,24 @@ class TreasuryLineController extends Controller
 
         ActivityLog::record('treasury_line_updated', $line);
         return back()->with('success', __('تم تحديث سطر اليومية'));
+    }
+
+    public function toggleInvoiceStatus(Request $request, TreasuryLine $line)
+    {
+        $next = $line->isApprovedInvoice()
+            ? TreasuryLine::INVOICE_UNAPPROVED
+            : TreasuryLine::INVOICE_APPROVED;
+
+        $line->update([
+            'invoice_status' => $next,
+            'updated_by'     => $request->user()->id,
+        ]);
+
+        ActivityLog::record('treasury_line_updated', $line, ['invoice_status' => $next]);
+
+        return back()->with('success', $next === TreasuryLine::INVOICE_APPROVED
+            ? __('تم اعتماد فاتورة البند')
+            : __('تم تحويل البند إلى فاتورة غير معتمدة'));
     }
 
     public function destroy(TreasuryLine $line)
