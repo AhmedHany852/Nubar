@@ -51,7 +51,7 @@ class TreasuryFieldValidator
             'executor_name'      => 'required|string|max:150',
             'receiver_name'      => 'required|string|max:150',
             'document_number'    => 'nullable|string|max:150',
-            'invoice_status'     => 'nullable|in:approved,unapproved',
+            'invoice_status'     => 'required|in:approved,unapproved',
             'incoming_amount'    => 'nullable|numeric|min:0|max:999999999999.99',
             'outgoing_amount'    => 'nullable|numeric|min:0|max:999999999999.99',
             'nubar_party_id'     => 'required|integer|exists:treasury_options,id',

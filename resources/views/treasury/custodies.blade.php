@@ -10,6 +10,8 @@
     issueAmount: '',
     issuePurpose: '',
     settleCustody: null,
+    settlePicker: false,
+    openCustodiesList: @js($openCustodyOptions ?? []),
     settleType: 'expense',
     settleAmount: '',
     settleTargetSheetId: '',
@@ -22,11 +24,25 @@
         this.issuePurpose = purpose || '';
         this.issueModal = true;
     },
-    openSettle(payload) {
+    openSettle(payload, fromHeader = false) {
         this.settleCustody = payload;
+        this.settlePicker = fromHeader;
         this.settleType = 'expense';
         this.settleAmount = payload.remaining;
         this.settleTargetSheetId = String(payload.source_sheet_id);
+    },
+    openQuickSettle() {
+        if (this.openCustodiesList && this.openCustodiesList.length > 0) {
+            this.openSettle(this.openCustodiesList[0], true);
+        } else {
+            this.openIssue('employee', @js($sheets->first()?->id), @js($subSheets->first()?->id), '', '');
+        }
+    },
+    pickSettleCustody(id) {
+        const found = (this.openCustodiesList || []).find(c => String(c.id) === String(id));
+        if (found) {
+            this.openSettle(found, true);
+        }
     }
 }">
     {{-- Header --}}
@@ -43,6 +59,13 @@
                     class="btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold shadow-sm whitespace-nowrap shrink-0">
                 <span>+ {{ __('صرف عهدة جديدة') }}</span>
             </button>
+            @if (($openCustodyOptions ?? collect())->isNotEmpty())
+                <button type="button" @click="openQuickSettle()"
+                        class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 whitespace-nowrap shrink-0">
+                    <span>✓ {{ __('تسوية عهدة') }}</span>
+                    <span class="rounded bg-emerald-200/80 px-1.5 py-0.5 text-[10px] font-bold tabular-nums">{{ $openCustodyOptions->count() }}</span>
+                </button>
+            @endif
             @if ($mainSheets->isNotEmpty() && $subSheets->isNotEmpty())
                 <button type="button" @click="openIssue('sheet', @js($mainSheets->first()->id), @js($subSheets->first()->id), '', @js(__('تمويل خزنة فرعية')))"
                         class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap shrink-0">
@@ -462,6 +485,15 @@
                 </div>
 
                 <div class="flex-1 space-y-4 overflow-y-auto p-6">
+                    <div x-show="settlePicker && openCustodiesList.length > 0">
+                        <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('اختر العهدة المطلوب تسويتها') }}</label>
+                        <select :value="settleCustody.id" @change="pickSettleCustody($event.target.value)" class="dms-select">
+                            <template x-for="oc in openCustodiesList" :key="oc.id">
+                                <option :value="oc.id" x-text="oc.code + ' — ' + oc.holder + ' (' + @js(__('المتبقي')) + ': ' + oc.remaining_fmt + ')'"></option>
+                            </template>
+                        </select>
+                    </div>
+
                     <div class="grid grid-cols-3 gap-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-center text-xs">
                         <div>
                             <div class="text-slate-500">{{ __('مبلغ العهدة') }}</div>

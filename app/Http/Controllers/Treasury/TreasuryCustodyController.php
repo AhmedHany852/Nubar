@@ -62,7 +62,7 @@ class TreasuryCustodyController extends Controller
             ->paginate(40)
             ->withQueryString();
 
-        $allForStats = TreasuryCustody::with(['targetSheet', 'employee'])->get();
+        $allForStats = TreasuryCustody::with(['sourceSheet', 'targetSheet', 'employee'])->get();
 
         $kpis = [
             'active_count'            => $allForStats->where('remaining_amount', '>', 0)->count(),
@@ -111,20 +111,39 @@ class TreasuryCustodyController extends Controller
             ->sortByDesc('remaining_balance')
             ->values();
 
+        $openCustodyOptions = $allForStats
+            ->filter(fn (TreasuryCustody $c) => (float) $c->remaining_amount > 0)
+            ->sortByDesc('id')
+            ->values()
+            ->map(fn (TreasuryCustody $c) => [
+                'id'              => $c->id,
+                'code'            => $c->custody_code,
+                'holder'          => $c->display_holder_name,
+                'holder_type'     => $c->holder_type,
+                'source_sheet_id' => $c->source_sheet_id,
+                'source_sheet'    => $c->sourceSheet?->display_title,
+                'issued'          => number_format((float) $c->issued_amount, 2),
+                'settled'         => number_format((float) $c->settled_expenses_amount + (float) $c->returned_cash_amount, 2),
+                'remaining'       => round((float) $c->remaining_amount, 2),
+                'remaining_fmt'   => number_format((float) $c->remaining_amount, 2),
+                'action'          => route('treasury.custodies.settle', $c),
+            ]);
+
         return view('treasury.custodies', [
-            'sheets'          => $sheets,
-            'mainSheets'      => $mainSheets,
-            'subSheets'       => $subSheets,
-            'employees'       => $employees,
-            'users'           => $users,
-            'custodies'       => $custodies,
-            'kpis'            => $kpis,
-            'balancesSummary' => $balancesSummary,
-            'tab'             => $tab,
-            'statusFilter'    => $statusFilter,
-            'holderTypeFilter'=> $holderTypeFilter,
-            'sheetFilter'     => $sheetFilter,
-            'search'          => $search,
+            'sheets'             => $sheets,
+            'mainSheets'         => $mainSheets,
+            'subSheets'          => $subSheets,
+            'employees'          => $employees,
+            'users'              => $users,
+            'custodies'          => $custodies,
+            'openCustodyOptions' => $openCustodyOptions,
+            'kpis'               => $kpis,
+            'balancesSummary'    => $balancesSummary,
+            'tab'                => $tab,
+            'statusFilter'       => $statusFilter,
+            'holderTypeFilter'   => $holderTypeFilter,
+            'sheetFilter'        => $sheetFilter,
+            'search'             => $search,
         ]);
     }
 

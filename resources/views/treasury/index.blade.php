@@ -597,9 +597,12 @@
 
                     <div class="mt-4 grid gap-4 sm:grid-cols-3">
                         <div>
-                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('نوع الفاتورة') }}</label>
-                            <select name="invoice_status" class="dms-select">
-                                <option value="approved" @selected(old('invoice_status', 'approved') === 'approved')>{{ __('فاتورة معتمدة') }}</option>
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('نوع الفاتورة') }} <span class="text-rose-500">*</span></label>
+                            <select name="invoice_status" required
+                                    oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" onchange="this.setCustomValidity('')"
+                                    class="dms-select">
+                                <option value="">{{ __('اختر...') }}</option>
+                                <option value="approved" @selected(old('invoice_status') === 'approved')>{{ __('فاتورة معتمدة') }}</option>
                                 <option value="unapproved" @selected(old('invoice_status') === 'unapproved')>{{ __('فاتورة غير معتمدة') }}</option>
                             </select>
                         </div>
@@ -845,8 +848,11 @@
 
                         <div class="mt-4 grid gap-4 sm:grid-cols-3">
                             <div>
-                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('نوع الفاتورة') }}</label>
-                                <select name="invoice_status" x-model="editLine.invoice_status" class="dms-select">
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('نوع الفاتورة') }} <span class="text-rose-500">*</span></label>
+                                <select name="invoice_status" x-model="editLine.invoice_status" required
+                                        oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" onchange="this.setCustomValidity('')"
+                                        class="dms-select">
+                                    <option value="">{{ __('اختر...') }}</option>
                                     <option value="approved">{{ __('فاتورة معتمدة') }}</option>
                                     <option value="unapproved">{{ __('فاتورة غير معتمدة') }}</option>
                                 </select>
