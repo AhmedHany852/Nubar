@@ -220,7 +220,24 @@ class TreasuryCustodyController extends Controller
                 $holderUserId = $holderUser->id;
             } elseif (filled($data['holder_name'] ?? null)) {
                 $holderName = trim((string) $data['holder_name']);
-                $holderUserId = null;
+                $employee = HrEmployee::with('department')
+                    ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($holderName, 'UTF-8')])
+                    ->first();
+                if (!$employee) {
+                    $nextCode = 'EMP-' . str_pad((string) ((int) HrEmployee::withTrashed()->max('id') + 1), 4, '0', STR_PAD_LEFT);
+                    $employee = HrEmployee::create([
+                        'employee_code' => $nextCode,
+                        'name'          => $holderName,
+                        'job_title'     => __('موظف'),
+                        'hire_date'     => now()->toDateString(),
+                        'contract_type' => 'full_time',
+                        'status'        => 'active',
+                        'created_by'    => $request->user()->id,
+                    ]);
+                    ActivityLog::record('hr_employee_created', $employee);
+                }
+                $holderName = $employee->name;
+                $holderUserId = $employee->user_id;
             } else {
                 throw ValidationException::withMessages([
                     'employee_id' => [__('يجب اختيار الموظف أو كتابة اسم مستلم العهدة.')],
@@ -490,7 +507,13 @@ class TreasuryCustodyController extends Controller
         ]);
 
         $name = trim($data['name']);
-        $emp = HrEmployee::where('name', $name)->first();
+        $emp = HrEmployee::withTrashed()
+            ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name, 'UTF-8')])
+            ->first();
+
+        if ($emp && $emp->trashed()) {
+            $emp->restore();
+        }
 
         if (!$emp) {
             $nextCode = 'EMP-' . str_pad((string) ((int) HrEmployee::withTrashed()->max('id') + 1), 4, '0', STR_PAD_LEFT);
@@ -521,7 +544,7 @@ class TreasuryCustodyController extends Controller
 
         $title = trim($data['title']);
         $type = $data['sheet_type'] ?? TreasurySheet::TYPE_SUB;
-        $sheet = TreasurySheet::where('title', $title)->first();
+        $sheet = TreasurySheet::whereRaw('LOWER(TRIM(title)) = ?', [mb_strtolower($title, 'UTF-8')])->first();
 
         if (!$sheet) {
             $sheet = TreasurySheet::create([
@@ -553,8 +576,18 @@ class TreasuryCustodyController extends Controller
                 }
             }
             $first = $opts->first();
+            if ($first) {
+                return [$first->id, $first->label];
+            }
 
-            return $first ? [$first->id, $first->label] : [null, $fallbackLabel];
+            $created = TreasuryOption::create([
+                'category'   => $category,
+                'label'      => $fallbackLabel,
+                'sort_order' => 0,
+                'is_active'  => true,
+            ]);
+
+            return [$created->id, $created->label];
         };
 
         [$nubarId, $nubarLabel] = $resolveOption('nubar_party', ['خزنة', 'نوبار', 'إدارة', 'مالية'], __('الخزنة'));
@@ -564,13 +597,23 @@ class TreasuryCustodyController extends Controller
         [$sectorId, $sectorLabel] = $resolveOption('sector', ['إدار', 'مال', 'عام'], __('الإدارة العامة'));
         [$mgmtId, $mgmtLabel] = $resolveOption('management', ['مال', 'خزنة', 'إدار'], __('الإدارة المالية'));
 
+        $deptLabel = trim((string) ($payload['department'] ?? '')) ?: __('المالية والخزنة');
+        if (!TreasuryOption::where('category', 'department')->whereRaw('LOWER(TRIM(label)) = ?', [mb_strtolower($deptLabel, 'UTF-8')])->exists()) {
+            TreasuryOption::create([
+                'category'   => 'department',
+                'label'      => mb_substr($deptLabel, 0, 150),
+                'sort_order' => 0,
+                'is_active'  => true,
+            ]);
+        }
+
         return TreasuryLine::create([
             'sheet_id'             => $payload['sheet_id'],
             'custody_id'           => $payload['custody_id'] ?? null,
             'entry_date'           => $payload['entry_date'],
             'sector'               => $sectorLabel,
             'management'           => $mgmtLabel,
-            'department'           => $payload['department'],
+            'department'           => $deptLabel,
             'responsible_name'     => $payload['responsible_name'],
             'executor_name'        => $payload['executor_name'],
             'receiver_name'        => $payload['receiver_name'],

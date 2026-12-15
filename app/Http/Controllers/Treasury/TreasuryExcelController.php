@@ -80,6 +80,17 @@ class TreasuryExcelController extends Controller
 
         $lookup = $validator->buildOptionLookup();
         $sheetId = $request->input('sheet_id') ?: TreasurySheet::orderByDesc('id')->value('id');
+        if (!$sheetId) {
+            $defaultSheet = TreasurySheet::create([
+                'title'           => __('الخزينة الرئيسية'),
+                'sheet_type'      => TreasurySheet::TYPE_MAIN,
+                'opening_balance' => 0,
+                'currency'        => 'EGP',
+                'status'          => 'open',
+                'created_by'      => $request->user()->id,
+            ]);
+            $sheetId = $defaultSheet->id;
+        }
         $prepared = [];
         $errors = [];
 
@@ -98,9 +109,32 @@ class TreasuryExcelController extends Controller
             return back()->withErrors($errors);
         }
 
-        DB::transaction(function () use ($prepared, $sheetId, $request) {
+        DB::transaction(function () use (&$prepared, &$lookup, $sheetId, $request, $validator) {
             $userId = $request->user()->id;
+            $metaCols = [
+                'nubar_party'    => ['id_col' => 'nubar_party_id', 'label_col' => 'nubar_party_label'],
+                'client_party'   => ['id_col' => 'client_party_id', 'label_col' => 'client_party_label'],
+                'account_name'   => ['id_col' => 'account_name_id', 'label_col' => 'account_name_label'],
+                'payment_method' => ['id_col' => 'payment_method_id', 'label_col' => 'payment_method_label'],
+            ];
+
             foreach ($prepared as $item) {
+                foreach ($item['_ensure_options'] ?? [] as $cat => $val) {
+                    if (filled($val)) {
+                        $validator->resolveOrCreateOption($lookup, $cat, (string) $val);
+                    }
+                }
+
+                foreach ($item['_missing_options'] ?? [] as $cat => $val) {
+                    if (isset($metaCols[$cat]) && filled($val)) {
+                        $opt = $validator->resolveOrCreateOption($lookup, $cat, (string) $val);
+                        $item[$metaCols[$cat]['id_col']] = $opt->id;
+                        $item[$metaCols[$cat]['label_col']] = $opt->label;
+                    }
+                }
+
+                unset($item['_ensure_options'], $item['_missing_options']);
+
                 TreasuryLine::create(array_merge($item, [
                     'sheet_id'   => $sheetId,
                     'created_by' => $userId,

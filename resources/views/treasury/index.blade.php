@@ -517,11 +517,26 @@
                                      open: false,
                                      filtering: false,
                                      saving: false,
+                                     qaOpen: false,
+                                     qaVal: '',
+                                     qaErr: '',
                                      val: @js(old($cf['name'], '')),
                                      opts: @js($cf['opts']),
-                                     saveOption() {
-                                         const label = (this.val || '').trim();
-                                         if (!label || this.saving) return;
+                                     openQuickBox() {
+                                         this.open = false;
+                                         this.qaErr = '';
+                                         this.qaVal = (this.val && !this.opts.some(o => o.toLowerCase() === this.val.trim().toLowerCase())) ? this.val.trim() : '';
+                                         this.qaOpen = true;
+                                         this.$nextTick(() => this.$refs.qaInput?.focus());
+                                     },
+                                     saveQuick(customLabel) {
+                                         const label = (customLabel !== undefined ? customLabel : this.qaVal || '').trim();
+                                         if (!label || this.saving) {
+                                             this.qaErr = @js(__('اكتب الاسم الجديد...'));
+                                             this.$refs.qaInput?.focus();
+                                             return;
+                                         }
+                                         this.qaErr = '';
                                          this.saving = true;
                                          fetch(@js(route('treasury.quick_option')), {
                                              method: 'POST',
@@ -531,19 +546,35 @@
                                                  'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
                                              },
                                              body: JSON.stringify({ category: @js($cf['category']), label })
-                                         }).then(r => r.json()).then(d => {
+                                         }).then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => {
+                                             if (!ok) {
+                                                 this.qaErr = d?.message || @js(__('تعذر الحفظ، تأكد من الاسم وحاول مرة أخرى.'));
+                                                 return;
+                                             }
                                              const lbl = d.raw_label || d.label || label;
+                                             window.dispatchEvent(new CustomEvent('treasury-combo-added', { detail: { category: @js($cf['category']), label: lbl } }));
                                              if (!this.opts.includes(lbl)) this.opts.push(lbl);
                                              this.val = lbl;
+                                             if (this.$refs.mainInput) this.$refs.mainInput.setCustomValidity('');
                                              this.filtering = false;
                                              this.open = false;
+                                             this.qaOpen = false;
+                                         }).catch(() => {
+                                             this.qaErr = @js(__('تعذر الحفظ، تأكد من الاسم وحاول مرة أخرى.'));
                                          }).finally(() => { this.saving = false; });
                                      }
                                  }"
+                                 @treasury-combo-added.window="if ($event.detail.category === @js($cf['category']) && !opts.includes($event.detail.label)) opts.push($event.detail.label)"
                                  @click.outside="open = false">
-                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ $cf['label'] }} <span class="text-rose-500">*</span></label>
+                                <div class="mb-1.5 flex items-center justify-between gap-2">
+                                    <label class="text-xs font-semibold text-slate-700">{{ $cf['label'] }} <span class="text-rose-500">*</span></label>
+                                    <button type="button" @click="openQuickBox()"
+                                            class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold text-brand hover:bg-indigo-50">
+                                        + {{ __('إضافة') }}
+                                    </button>
+                                </div>
                                 <div class="relative">
-                                    <input type="text" name="{{ $cf['name'] }}" x-model="val"
+                                    <input type="text" x-ref="mainInput" name="{{ $cf['name'] }}" x-model="val"
                                            @focus="filtering = false; open = true"
                                            @input="filtering = true; open = true; $el.setCustomValidity('')"
                                            @invalid="$el.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))"
@@ -557,18 +588,40 @@
                                     </button>
                                 </div>
                                 <div x-show="open" x-cloak
-                                     class="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+                                     class="absolute z-20 mt-1 max-h-52 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
                                     <template x-for="opt in opts.filter(o => !filtering || !val || o.toLowerCase().includes(val.toLowerCase()))" :key="opt">
                                         <button type="button" @click="val = opt; filtering = false; open = false"
                                                 class="block w-full px-3 py-2 text-start text-sm text-slate-700 hover:bg-slate-100" x-text="opt"></button>
                                     </template>
                                     <button type="button"
                                             x-show="val && val.trim() && !opts.some(o => o.toLowerCase() === val.trim().toLowerCase())"
-                                            @click="saveOption()"
+                                            @click="saveQuick(val)"
                                             class="flex w-full items-center gap-1.5 border-t border-slate-100 bg-indigo-50/70 px-3 py-2 text-start text-xs font-bold text-brand hover:bg-indigo-100/70">
                                         <span>+ {{ __('إضافة وحفظ:') }}</span>
                                         <span x-text="val.trim()"></span>
                                     </button>
+                                    <button type="button" @click="openQuickBox()"
+                                            class="block w-full border-t border-slate-100 px-3 py-2 text-start text-xs font-semibold text-brand hover:bg-indigo-50/60">
+                                        + {{ __('إضافة خيار جديد...') }}
+                                    </button>
+                                </div>
+                                <div x-show="qaOpen" x-cloak class="mt-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 p-2">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <input type="text" x-ref="qaInput" x-model="qaVal" maxlength="150"
+                                               placeholder="{{ __('اكتب الاسم الجديد...') }}"
+                                               @keydown.enter.prevent.stop="saveQuick()"
+                                               @keydown.escape.prevent.stop="qaOpen = false"
+                                               class="dms-input h-8 min-w-[140px] flex-1 bg-white text-xs">
+                                        <button type="button" @click="saveQuick()" :disabled="saving"
+                                                class="btn-brand h-8 shrink-0 rounded-lg px-3 text-xs font-semibold">
+                                            {{ __('حفظ') }}
+                                        </button>
+                                        <button type="button" @click="qaOpen = false"
+                                                class="h-8 shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100">
+                                            {{ __('إلغاء') }}
+                                        </button>
+                                    </div>
+                                    <p x-show="qaErr" x-text="qaErr" class="mt-1 text-[11px] font-semibold text-rose-600"></p>
                                 </div>
                             </div>
                         @endforeach
@@ -798,10 +851,26 @@
                                          open: false,
                                          filtering: false,
                                          saving: false,
+                                         qaOpen: false,
+                                         qaVal: '',
+                                         qaErr: '',
                                          opts: @js($cf['opts']),
-                                         saveOption() {
-                                             const label = (editLine['{{ $cf['name'] }}'] || '').trim();
-                                             if (!label || this.saving) return;
+                                         openQuickBox() {
+                                             this.open = false;
+                                             this.qaErr = '';
+                                             const cur = (editLine['{{ $cf['name'] }}'] || '').trim();
+                                             this.qaVal = (cur && !this.opts.some(o => o.toLowerCase() === cur.toLowerCase())) ? cur : '';
+                                             this.qaOpen = true;
+                                             this.$nextTick(() => this.$refs.qaInput?.focus());
+                                         },
+                                         saveQuick(customLabel) {
+                                             const label = (customLabel !== undefined ? customLabel : this.qaVal || '').trim();
+                                             if (!label || this.saving) {
+                                                 this.qaErr = @js(__('اكتب الاسم الجديد...'));
+                                                 this.$refs.qaInput?.focus();
+                                                 return;
+                                             }
+                                             this.qaErr = '';
                                              this.saving = true;
                                              fetch(@js(route('treasury.quick_option')), {
                                                  method: 'POST',
@@ -811,19 +880,35 @@
                                                      'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
                                                  },
                                                  body: JSON.stringify({ category: @js($cf['category']), label })
-                                             }).then(r => r.json()).then(d => {
+                                             }).then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => {
+                                                 if (!ok) {
+                                                     this.qaErr = d?.message || @js(__('تعذر الحفظ، تأكد من الاسم وحاول مرة أخرى.'));
+                                                     return;
+                                                 }
                                                  const lbl = d.raw_label || d.label || label;
+                                                 window.dispatchEvent(new CustomEvent('treasury-combo-added', { detail: { category: @js($cf['category']), label: lbl } }));
                                                  if (!this.opts.includes(lbl)) this.opts.push(lbl);
                                                  editLine['{{ $cf['name'] }}'] = lbl;
+                                                 if (this.$refs.mainInput) this.$refs.mainInput.setCustomValidity('');
                                                  this.filtering = false;
                                                  this.open = false;
+                                                 this.qaOpen = false;
+                                             }).catch(() => {
+                                                 this.qaErr = @js(__('تعذر الحفظ، تأكد من الاسم وحاول مرة أخرى.'));
                                              }).finally(() => { this.saving = false; });
                                          }
                                      }"
+                                     @treasury-combo-added.window="if ($event.detail.category === @js($cf['category']) && !opts.includes($event.detail.label)) opts.push($event.detail.label)"
                                      @click.outside="open = false">
-                                    <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ $cf['label'] }} <span class="text-rose-500">*</span></label>
+                                    <div class="mb-1.5 flex items-center justify-between gap-2">
+                                        <label class="text-xs font-semibold text-slate-700">{{ $cf['label'] }} <span class="text-rose-500">*</span></label>
+                                        <button type="button" @click="openQuickBox()"
+                                                class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold text-brand hover:bg-indigo-50">
+                                            + {{ __('إضافة') }}
+                                        </button>
+                                    </div>
                                     <div class="relative">
-                                        <input type="text" name="{{ $cf['name'] }}" x-model="editLine.{{ $cf['name'] }}"
+                                        <input type="text" x-ref="mainInput" name="{{ $cf['name'] }}" x-model="editLine.{{ $cf['name'] }}"
                                                @focus="filtering = false; open = true"
                                                @input="filtering = true; open = true; $el.setCustomValidity('')"
                                                @invalid="$el.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))"
@@ -837,18 +922,40 @@
                                         </button>
                                     </div>
                                     <div x-show="open" x-cloak
-                                         class="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+                                         class="absolute z-20 mt-1 max-h-52 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
                                         <template x-for="opt in opts.filter(o => !filtering || !editLine.{{ $cf['name'] }} || o.toLowerCase().includes(editLine.{{ $cf['name'] }}.toLowerCase()))" :key="opt">
                                             <button type="button" @click="editLine.{{ $cf['name'] }} = opt; filtering = false; open = false"
                                                     class="block w-full px-3 py-2 text-start text-sm text-slate-700 hover:bg-slate-100" x-text="opt"></button>
                                         </template>
                                         <button type="button"
                                                 x-show="editLine.{{ $cf['name'] }} && editLine.{{ $cf['name'] }}.trim() && !opts.some(o => o.toLowerCase() === editLine.{{ $cf['name'] }}.trim().toLowerCase())"
-                                                @click="saveOption()"
+                                                @click="saveQuick(editLine.{{ $cf['name'] }})"
                                                 class="flex w-full items-center gap-1.5 border-t border-slate-100 bg-indigo-50/70 px-3 py-2 text-start text-xs font-bold text-brand hover:bg-indigo-100/70">
                                             <span>+ {{ __('إضافة وحفظ:') }}</span>
                                             <span x-text="editLine.{{ $cf['name'] }}.trim()"></span>
                                         </button>
+                                        <button type="button" @click="openQuickBox()"
+                                                class="block w-full border-t border-slate-100 px-3 py-2 text-start text-xs font-semibold text-brand hover:bg-indigo-50/60">
+                                            + {{ __('إضافة خيار جديد...') }}
+                                        </button>
+                                    </div>
+                                    <div x-show="qaOpen" x-cloak class="mt-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 p-2">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <input type="text" x-ref="qaInput" x-model="qaVal" maxlength="150"
+                                                   placeholder="{{ __('اكتب الاسم الجديد...') }}"
+                                                   @keydown.enter.prevent.stop="saveQuick()"
+                                                   @keydown.escape.prevent.stop="qaOpen = false"
+                                                   class="dms-input h-8 min-w-[140px] flex-1 bg-white text-xs">
+                                            <button type="button" @click="saveQuick()" :disabled="saving"
+                                                    class="btn-brand h-8 shrink-0 rounded-lg px-3 text-xs font-semibold">
+                                                {{ __('حفظ') }}
+                                            </button>
+                                            <button type="button" @click="qaOpen = false"
+                                                    class="h-8 shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100">
+                                                {{ __('إلغاء') }}
+                                            </button>
+                                        </div>
+                                        <p x-show="qaErr" x-text="qaErr" class="mt-1 text-[11px] font-semibold text-rose-600"></p>
                                     </div>
                                 </div>
                             @endforeach

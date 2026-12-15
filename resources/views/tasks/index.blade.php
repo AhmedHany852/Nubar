@@ -340,7 +340,12 @@
 
                     <div>
                         <label class="mb-1 block font-semibold text-slate-700">{{ __('اللوحة (Board)') }}</label>
-                        <select name="board_id" class="dms-select">
+                        <select name="board_id" class="dms-select"
+                                data-quick-add-url="{{ route('tasks.boards.quick') }}"
+                                data-quick-add-field="name"
+                                data-quick-add-label="{{ __('إضافة لوحة جديدة...') }}"
+                                data-quick-add-placeholder="{{ __('اكتب اسم اللوحة الجديدة...') }}"
+                                data-quick-add-sync="task_board">
                             <option value="">{{ __('بدون لوحة محددة') }}</option>
                             @foreach ($boards as $b)
                                 <option value="{{ $b->id }}">{{ $b->icon }} {{ $b->display_name }}</option>
@@ -401,7 +406,13 @@
                     </div>
                     <div>
                         <label class="mb-1 block font-semibold text-slate-700">{{ __('ربط بفولدر أرشيف DMS') }}</label>
-                        <select name="folder_id" class="dms-select">
+                        <select name="folder_id" class="dms-select"
+                                data-quick-add-url="{{ route('folders.quick') }}"
+                                data-quick-add-field="name"
+                                data-quick-add-extra='@json(["module" => "tasks"])'
+                                data-quick-add-label="{{ __('إضافة فولدر جديد...') }}"
+                                data-quick-add-placeholder="{{ __('اكتب اسم الفولدر الجديد...') }}"
+                                data-quick-add-sync="dms_folder">
                             <option value="">{{ __('بدون ربط') }}</option>
                             @foreach ($folders as $f)
                                 <option value="{{ $f->id }}">{{ $f->display_name }}</option>
@@ -409,17 +420,20 @@
                         </select>
                     </div>
 
-                    @if ($departments->isNotEmpty())
-                        <div>
-                            <label class="mb-1 block font-semibold text-slate-700">{{ __('القسم (HR)') }}</label>
-                            <select name="hr_department_id" class="dms-select">
-                                <option value="">{{ __('بدون') }}</option>
-                                @foreach ($departments as $d)
-                                    <option value="{{ $d->id }}">{{ $d->display_name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                    @endif
+                    <div>
+                        <label class="mb-1 block font-semibold text-slate-700">{{ __('القسم (HR)') }}</label>
+                        <select name="hr_department_id" class="dms-select"
+                                data-quick-add-url="{{ route('hr.quick_department') }}"
+                                data-quick-add-field="name"
+                                data-quick-add-label="{{ __('إضافة قسم جديد...') }}"
+                                data-quick-add-placeholder="{{ __('اكتب اسم القسم الجديد...') }}"
+                                data-quick-add-sync="hr_department">
+                            <option value="">{{ __('بدون') }}</option>
+                            @foreach ($departments as $d)
+                                <option value="{{ $d->id }}">{{ $d->display_name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
 
                     @if ($crmDeals->isNotEmpty())
                         <div>

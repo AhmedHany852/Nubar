@@ -25,7 +25,7 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-            @if (auth()->user()->canAccessTreasury() && !$deal->treasury_line_id && $sheets->isNotEmpty())
+            @if (auth()->user()->canAccessTreasury() && !$deal->treasury_line_id)
                 <button type="button" @click="treasuryModal = true"
                         class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700">
                     💰 {{ __('تحصيل وترحيل للخزنة') }}
@@ -165,7 +165,7 @@
     </div>
 
     {{-- Post to Treasury Modal --}}
-    @if (auth()->user()->canAccessTreasury() && !$deal->treasury_line_id && $sheets->isNotEmpty())
+    @if (auth()->user()->canAccessTreasury() && !$deal->treasury_line_id)
         <div x-show="treasuryModal" x-cloak @keydown.escape.window="treasuryModal = false" @click.self="treasuryModal = false"
              class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
             <form method="POST" action="{{ route('crm.deals.treasury', $deal) }}" @click.stop
@@ -178,7 +178,12 @@
                 <div class="space-y-4 p-6">
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('دفتر الخزنة') }} *</label>
-                        <select name="treasury_sheet_id" required class="dms-select">
+                        <select name="treasury_sheet_id" required class="dms-select"
+                                data-quick-add-url="{{ route('treasury.quick_sheet') }}"
+                                data-quick-add-field="title"
+                                data-quick-add-label="{{ __('إضافة خزنة جديدة...') }}"
+                                data-quick-add-placeholder="{{ __('اسم الخزنة الجديدة...') }}"
+                                data-quick-add-sync="treasury_sheet">
                             @foreach ($sheets as $sh)
                                 <option value="{{ $sh->id }}">{{ $sh->display_title }} ({{ $sh->currency }})</option>
                             @endforeach
@@ -233,7 +238,12 @@
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('المرحلة') }}</label>
-                        <select name="stage_id" class="dms-select">
+                        <select name="stage_id" class="dms-select"
+                                data-quick-add-url="{{ route('crm.stages.quick') }}"
+                                data-quick-add-field="name"
+                                data-quick-add-label="{{ __('إضافة مرحلة جديدة...') }}"
+                                data-quick-add-placeholder="{{ __('اكتب اسم المرحلة الجديدة...') }}"
+                                data-quick-add-sync="crm_stage">
                             @foreach ($stages as $st)
                                 <option value="{{ $st->id }}" @selected($deal->stage_id === $st->id)>{{ $st->display_name }}</option>
                             @endforeach

@@ -122,6 +122,44 @@ class FolderController extends Controller
         return back()->with('success', __('تم إنشاء الفولدر'));
     }
 
+    public function quickStore(Request $request)
+    {
+        $validModules = array_keys(Folder::registeredModules());
+        $data = $request->validate([
+            'name'   => 'required|string|max:255',
+            'module' => ['nullable', 'string', 'max:50', Rule::in($validModules)],
+        ]);
+
+        $user = $request->user();
+        $name = trim($data['name']);
+        $module = $data['module'] ?? Folder::MODULE_ARCHIVE;
+        if ($module !== Folder::MODULE_ARCHIVE && !$user->canAccessModule($module)) {
+            $module = Folder::MODULE_ARCHIVE;
+        }
+
+        $folder = Folder::whereNull('parent_id')
+            ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name, 'UTF-8')])
+            ->first();
+
+        if (!$folder) {
+            $payload = [
+                'name'       => $name,
+                'parent_id'  => null,
+                'created_by' => $user->id,
+            ];
+            if (Folder::hasModuleColumn()) {
+                $payload['module'] = $module;
+            }
+            $folder = Folder::create($payload);
+            ActivityLog::record('folder_created', $folder);
+        }
+
+        return response()->json([
+            'id'    => $folder->id,
+            'label' => $folder->display_name,
+        ]);
+    }
+
     public function rename(Request $request, Folder $folder)
     {
         Gate::authorize('update', $folder);

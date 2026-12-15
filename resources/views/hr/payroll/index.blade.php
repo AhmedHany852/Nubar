@@ -298,17 +298,20 @@
                         <div class="text-xs text-emerald-700">{{ __('إجمالي صافي الرواتب للصرف') }}</div>
                         <div class="mt-1 text-2xl font-bold text-emerald-800 tabular-nums">{{ number_format($activeRun->total_net, 2) }} {{ $activeRun->currency }}</div>
                     </div>
-                    @if ($sheets->isNotEmpty())
-                        <div>
-                            <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('ترحيل المصروف تلقائياً لدفتر الخزنة (اختياري)') }}</label>
-                            <select name="treasury_sheet_id" class="dms-select">
-                                <option value="">{{ __('— عدم الترحيل للخزنة —') }}</option>
-                                @foreach ($sheets as $sh)
-                                    <option value="{{ $sh->id }}">📒 {{ $sh->display_title }} ({{ $sh->currency }})</option>
-                                @endforeach
-                            </select>
-                        </div>
-                    @endif
+                    <div>
+                        <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('ترحيل المصروف تلقائياً لدفتر الخزنة (اختياري)') }}</label>
+                        <select name="treasury_sheet_id" class="dms-select"
+                                data-quick-add-url="{{ route('treasury.quick_sheet') }}"
+                                data-quick-add-field="title"
+                                data-quick-add-label="{{ __('إضافة خزنة جديدة...') }}"
+                                data-quick-add-placeholder="{{ __('اسم الخزنة الجديدة...') }}"
+                                data-quick-add-sync="treasury_sheet">
+                            <option value="">{{ __('— عدم الترحيل للخزنة —') }}</option>
+                            @foreach ($sheets as $sh)
+                                <option value="{{ $sh->id }}">📒 {{ $sh->display_title }} ({{ $sh->currency }})</option>
+                            @endforeach
+                        </select>
+                    </div>
                 </div>
                 <div class="flex justify-end gap-2 border-t border-slate-100 bg-slate-50 px-6 py-3.5">
                     <button type="button" @click="payModal = false" class="h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium">{{ __('إلغاء') }}</button>

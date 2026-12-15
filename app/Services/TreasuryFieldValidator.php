@@ -31,13 +31,24 @@ class TreasuryFieldValidator
         return $out;
     }
 
+    public function normalizeDigits(string $val): string
+    {
+        return strtr($val, [
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            '٫' => '.', '٬' => '', '،' => '',
+        ]);
+    }
+
     /**
      * Validate a web request payload for creating or updating a treasury line.
      */
     public function validateLinePayload(array $input): array
     {
-        $incClean = trim(str_replace([',', ' '], '', (string) ($input['incoming_amount'] ?? '')));
-        $outClean = trim(str_replace([',', ' '], '', (string) ($input['outgoing_amount'] ?? '')));
+        $incClean = trim(str_replace([',', ' '], '', $this->normalizeDigits((string) ($input['incoming_amount'] ?? ''))));
+        $outClean = trim(str_replace([',', ' '], '', $this->normalizeDigits((string) ($input['outgoing_amount'] ?? ''))));
         $input['incoming_amount'] = $incClean === '' ? '0' : $incClean;
         $input['outgoing_amount'] = $outClean === '' ? '0' : $outClean;
 
@@ -54,10 +65,14 @@ class TreasuryFieldValidator
             'invoice_status'     => 'required|in:approved,unapproved',
             'incoming_amount'    => 'nullable|numeric|min:0|max:999999999999.99',
             'outgoing_amount'    => 'nullable|numeric|min:0|max:999999999999.99',
-            'nubar_party_id'     => 'required|integer|exists:treasury_options,id',
-            'client_party_id'    => 'required|integer|exists:treasury_options,id',
-            'account_name_id'    => 'required|integer|exists:treasury_options,id',
-            'payment_method_id'  => 'required|integer|exists:treasury_options,id',
+            'nubar_party_id'     => 'nullable|integer',
+            'client_party_id'    => 'nullable|integer',
+            'account_name_id'    => 'nullable|integer',
+            'payment_method_id'  => 'nullable|integer',
+            'nubar_party_label'  => 'nullable|string|max:150',
+            'client_party_label' => 'nullable|string|max:150',
+            'account_name_label' => 'nullable|string|max:150',
+            'payment_method_label' => 'nullable|string|max:150',
             'notes'              => 'nullable|string|max:2000',
             'treasury_docs'      => 'nullable|array',
             'treasury_docs.*'    => $this->attachmentRules(),
@@ -89,18 +104,32 @@ class TreasuryFieldValidator
             'payment_method_id' => ['category' => 'payment_method', 'label_col' => 'payment_method_label'],
         ];
 
+        $lookup = null;
         foreach ($optionCategories as $field => $meta) {
-            $opt = TreasuryOption::where('id', $validated[$field])
-                ->where('category', $meta['category'])
-                ->where('is_active', true)
-                ->first();
+            $opt = !empty($validated[$field])
+                ? TreasuryOption::where('id', $validated[$field])->where('category', $meta['category'])->first()
+                : null;
 
-            if (!$opt) {
+            if ($opt) {
+                if (!$opt->is_active) {
+                    $opt->update(['is_active' => true]);
+                }
+                $validated[$field] = $opt->id;
+                $validated[$meta['label_col']] = $opt->label;
+                continue;
+            }
+
+            $customLabel = trim((string) ($validated[$meta['label_col']] ?? ''));
+            if ($customLabel === '') {
                 throw ValidationException::withMessages([
                     $field => [__('الاختيار المحدد غير متاح أو غير نشط.')],
                 ]);
             }
-            $validated[$meta['label_col']] = $opt->label;
+
+            $lookup ??= $this->buildOptionLookup();
+            $created = $this->resolveOrCreateOption($lookup, $meta['category'], $customLabel);
+            $validated[$field] = $created->id;
+            $validated[$meta['label_col']] = $created->label;
         }
 
         return $validated;
@@ -115,11 +144,11 @@ class TreasuryFieldValidator
     }
 
     /**
-     * Validate and normalize one imported spreadsheet row against active treasury options.
+     * Validate and normalize one imported spreadsheet row against treasury options (auto-creating missing options).
      */
     public function validateImportedRow(array $row, array $optionLookup, int $rowNumber): array
     {
-        $dateRaw = trim((string) ($row['entry_date'] ?? ''));
+        $dateRaw = trim($this->normalizeDigits((string) ($row['entry_date'] ?? '')));
         if ($dateRaw === '') {
             throw new \InvalidArgumentException(__('الصف :row: حقل التاريخ مطلوب.', ['row' => $rowNumber]));
         }
@@ -132,13 +161,13 @@ class TreasuryFieldValidator
             throw new \InvalidArgumentException(__('الصف :row: صيغة التاريخ غير صحيحة.', ['row' => $rowNumber]));
         }
 
-        $requiredText = [
-            'sector'           => __('القطاع'),
-            'management'       => __('الإدارة'),
-            'department'       => __('القسم'),
-            'responsible_name' => __('اسم المسؤول'),
-            'executor_name'    => __('اسم المنفذ'),
-            'receiver_name'    => __('اسم المستقبل'),
+        $textDefaults = [
+            'sector'           => __('عام'),
+            'management'       => __('عام'),
+            'department'       => __('عام'),
+            'responsible_name' => __('غير محدد'),
+            'executor_name'    => __('غير محدد'),
+            'receiver_name'    => __('غير محدد'),
         ];
 
         $statusRaw = mb_strtolower(trim((string) ($row['invoice_status'] ?? '')), 'UTF-8');
@@ -155,16 +184,13 @@ class TreasuryFieldValidator
             'notes'           => trim((string) ($row['notes'] ?? '')) ?: null,
         ];
 
-        foreach ($requiredText as $field => $label) {
+        foreach ($textDefaults as $field => $fallback) {
             $val = trim((string) ($row[$field] ?? ''));
-            if ($val === '') {
-                throw new \InvalidArgumentException(__('الصف :row: حقل :field مطلوب.', ['row' => $rowNumber, 'field' => $label]));
-            }
-            $data[$field] = mb_substr($val, 0, 150);
+            $data[$field] = mb_substr($val !== '' ? $val : $fallback, 0, 150);
         }
 
-        $incClean = trim(str_replace([',', ' '], '', (string) ($row['incoming_amount'] ?? '')));
-        $outClean = trim(str_replace([',', ' '], '', (string) ($row['outgoing_amount'] ?? '')));
+        $incClean = trim(str_replace([',', ' '], '', $this->normalizeDigits((string) ($row['incoming_amount'] ?? ''))));
+        $outClean = trim(str_replace([',', ' '], '', $this->normalizeDigits((string) ($row['outgoing_amount'] ?? ''))));
         $incRaw = $incClean === '' ? '0' : $incClean;
         $outRaw = $outClean === '' ? '0' : $outClean;
         if (!is_numeric($incRaw) || !is_numeric($outRaw) || (float) $incRaw < 0 || (float) $outRaw < 0) {
@@ -183,31 +209,37 @@ class TreasuryFieldValidator
         }
 
         $optionFields = [
-            'nubar_party'    => ['id_col' => 'nubar_party_id', 'label_col' => 'nubar_party_label', 'title' => __('جهة صرف/استلام نوبار')],
-            'client_party'   => ['id_col' => 'client_party_id', 'label_col' => 'client_party_label', 'title' => __('جهة صرف/استلام العميل')],
-            'account_name'   => ['id_col' => 'account_name_id', 'label_col' => 'account_name_label', 'title' => __('اسم الحساب')],
-            'payment_method' => ['id_col' => 'payment_method_id', 'label_col' => 'payment_method_label', 'title' => __('طريقة الدفع')],
+            'nubar_party'    => ['id_col' => 'nubar_party_id', 'label_col' => 'nubar_party_label', 'fallback' => __('الخزنة')],
+            'client_party'   => ['id_col' => 'client_party_id', 'label_col' => 'client_party_label', 'fallback' => __('عام')],
+            'account_name'   => ['id_col' => 'account_name_id', 'label_col' => 'account_name_label', 'fallback' => __('الصندوق الرئيسي')],
+            'payment_method' => ['id_col' => 'payment_method_id', 'label_col' => 'payment_method_label', 'fallback' => __('نقدي')],
         ];
+
+        $data['_ensure_options'] = [
+            'sector'     => $data['sector'],
+            'management' => $data['management'],
+            'department' => $data['department'],
+        ];
+        $data['_missing_options'] = [];
 
         foreach ($optionFields as $category => $meta) {
             $labelInput = trim((string) ($row[$category] ?? ''));
             if ($labelInput === '') {
-                throw new \InvalidArgumentException(__('الصف :row: حقل :field مطلوب.', ['row' => $rowNumber, 'field' => $meta['title']]));
+                $labelInput = $meta['fallback'];
             }
 
             $key = mb_strtolower($labelInput, 'UTF-8');
             /** @var TreasuryOption|null $opt */
             $opt = $optionLookup[$category][$key] ?? null;
-            if (!$opt) {
-                throw new \InvalidArgumentException(__('الصف :row: القيمة «:val» غير مضافة في إعدادات :field.', [
-                    'row'   => $rowNumber,
-                    'val'   => $labelInput,
-                    'field' => $meta['title'],
-                ]));
+            if ($opt) {
+                $data[$meta['id_col']] = $opt->id;
+                $data[$meta['label_col']] = $opt->label;
+            } else {
+                $cleanLabel = mb_substr($labelInput, 0, 150);
+                $data[$meta['id_col']] = null;
+                $data[$meta['label_col']] = $cleanLabel;
+                $data['_missing_options'][$category] = $cleanLabel;
             }
-
-            $data[$meta['id_col']] = $opt->id;
-            $data[$meta['label_col']] = $opt->label;
         }
 
         return $data;
@@ -216,12 +248,38 @@ class TreasuryFieldValidator
     public function buildOptionLookup(): array
     {
         $lookup = [];
-        foreach (TreasuryOption::active()->get() as $opt) {
+        foreach (TreasuryOption::all() as $opt) {
             $lookup[$opt->category][mb_strtolower(trim($opt->label), 'UTF-8')] = $opt;
             if (filled($opt->label_en)) {
                 $lookup[$opt->category][mb_strtolower(trim($opt->label_en), 'UTF-8')] = $opt;
             }
         }
         return $lookup;
+    }
+
+    public function resolveOrCreateOption(array &$lookup, string $category, string $label): TreasuryOption
+    {
+        $clean = mb_substr(trim($label), 0, 150);
+        $key = mb_strtolower($clean, 'UTF-8');
+
+        if (isset($lookup[$category][$key])) {
+            /** @var TreasuryOption $existing */
+            $existing = $lookup[$category][$key];
+            if (!$existing->is_active) {
+                $existing->update(['is_active' => true]);
+            }
+            return $existing;
+        }
+
+        $opt = TreasuryOption::create([
+            'category'   => $category,
+            'label'      => $clean,
+            'sort_order' => 0,
+            'is_active'  => true,
+        ]);
+
+        $lookup[$category][$key] = $opt;
+
+        return $opt;
     }
 }

@@ -431,6 +431,9 @@ class HrTelecomController extends Controller
 
         $raw = file_get_contents($request->file('csv_file')->getRealPath());
         $raw = preg_replace('/^\xEF\xBB\xBF/', '', (string) $raw);
+        if (!mb_check_encoding($raw, 'UTF-8')) {
+            $raw = mb_convert_encoding($raw, 'UTF-8', 'Windows-1256, ISO-8859-1');
+        }
         $rows = preg_split('/\r\n|\r|\n/', trim($raw));
 
         $hasCatCol = Schema::hasColumn('hr_employee_mobile_lines', 'category');
@@ -441,10 +444,21 @@ class HrTelecomController extends Controller
             ->get()
             ->keyBy(fn ($l) => $this->normalizeIdentifier($l->mobile_number, $l->category ?? $category));
 
-        $matched = 0;
-        $unmatched = [];
+        $hr = Setting::hrConfig();
+        $defaultMode = $category === 'total_card'
+            ? ($hr['total_default_mode'] ?? 'company')
+            : ($hr['telecom_default_mode'] ?? 'company');
 
-        DB::transaction(function () use ($rows, $lines, $data, $request, $category, $hasBillCat, &$matched, &$unmatched) {
+        $digitMap = [
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            '٫' => '.', '٬' => '', '،' => '',
+        ];
+
+        $matched = 0;
+        $autoCreatedLines = 0;
+
+        DB::transaction(function () use ($rows, $lines, $data, $request, $category, $hasCatCol, $hasBillCat, $defaultMode, $digitMap, &$matched, &$autoCreatedLines) {
             foreach ($rows as $row) {
                 $row = trim($row);
                 if ($row === '') {
@@ -456,9 +470,9 @@ class HrTelecomController extends Controller
                     continue;
                 }
 
-                $numRaw = trim((string) $cols[0]);
-                $amtRaw = str_replace([',', ' '], '', trim((string) $cols[1]));
-                if (!is_numeric($amtRaw)) {
+                $numRaw = trim(strtr((string) $cols[0], $digitMap));
+                $amtRaw = str_replace([',', ' '], '', trim(strtr((string) $cols[1], $digitMap)));
+                if ($numRaw === '' || !is_numeric($amtRaw)) {
                     continue;
                 }
 
@@ -469,9 +483,59 @@ class HrTelecomController extends Controller
 
                 $normalized = $this->normalizeIdentifier($numRaw, $category);
                 $line = $lines->get($normalized);
+
                 if (!$line) {
-                    $unmatched[] = $numRaw;
-                    continue;
+                    $empInput = trim((string) ($cols[2] ?? ''));
+                    $carrierInput = mb_strtolower(trim((string) ($cols[3] ?? '')), 'UTF-8');
+                    $notesInput = trim((string) ($cols[4] ?? '')) ?: null;
+
+                    $empName = $empInput !== ''
+                        ? $empInput
+                        : (($category === 'total_card' ? __('كارت') : __('خط')) . ' ' . $normalized);
+
+                    $employee = HrEmployee::withTrashed()
+                        ->where('employee_code', $empName)
+                        ->orWhereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($empName, 'UTF-8')])
+                        ->first();
+
+                    if ($employee && $employee->trashed()) {
+                        $employee->restore();
+                    }
+
+                    if (!$employee) {
+                        $nextCode = 'EMP-' . str_pad((string) ((int) HrEmployee::withTrashed()->max('id') + 1), 4, '0', STR_PAD_LEFT);
+                        $employee = HrEmployee::create([
+                            'employee_code' => $nextCode,
+                            'name'          => mb_substr($empName, 0, 180),
+                            'job_title'     => __('موظف'),
+                            'hire_date'     => now()->toDateString(),
+                            'contract_type' => 'full_time',
+                            'status'        => 'active',
+                            'created_by'    => $request->user()->id,
+                        ]);
+                    }
+
+                    $carrier = in_array($carrierInput, ['etisalat', 'vodafone', 'orange', 'we', 'total', 'other'], true)
+                        ? $carrierInput
+                        : ($category === 'total_card' ? 'total' : 'other');
+
+                    $linePayload = [
+                        'employee_id'    => $employee->id,
+                        'mobile_number'  => $normalized,
+                        'carrier'        => $carrier,
+                        'deduction_mode' => $defaultMode,
+                        'plan_limit'     => 0,
+                        'is_active'      => true,
+                        'notes'          => $notesInput ? mb_substr($notesInput, 0, 255) : null,
+                        'created_by'     => $request->user()->id,
+                    ];
+                    if ($hasCatCol) {
+                        $linePayload['category'] = $category;
+                    }
+
+                    $line = HrEmployeeMobileLine::create($linePayload);
+                    $lines->put($normalized, $line);
+                    $autoCreatedLines++;
                 }
 
                 $calc = $line->computeDeductions($amount);
@@ -506,8 +570,8 @@ class HrTelecomController extends Controller
             ? __('تم استيراد شحنات :count كارت توتال بنجاح', ['count' => $matched])
             : __('تم استيراد فواتير :count خط بنجاح', ['count' => $matched]);
 
-        if (count($unmatched) > 0) {
-            $msg .= ' · ' . __('أرقام غير مسجلة') . ': ' . implode(', ', array_slice($unmatched, 0, 8));
+        if ($autoCreatedLines > 0) {
+            $msg .= ' · ' . __('تم تسجيل :count رقم جديد تلقائياً', ['count' => $autoCreatedLines]);
         }
 
         $route = $category === 'total_card' ? 'hr.total_cards.index' : 'hr.telecom.index';

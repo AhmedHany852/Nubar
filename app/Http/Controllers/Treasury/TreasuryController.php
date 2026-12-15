@@ -175,7 +175,7 @@ class TreasuryController extends Controller
 
         $label = trim($data['label']);
         $opt = TreasuryOption::where('category', $data['category'])
-            ->where('label', $label)
+            ->whereRaw('LOWER(TRIM(label)) = ?', [mb_strtolower($label, 'UTF-8')])
             ->first();
 
         if ($opt) {
@@ -196,6 +196,42 @@ class TreasuryController extends Controller
             'id'        => $opt->id,
             'label'     => $opt->display_label,
             'raw_label' => $opt->label,
+        ]);
+    }
+
+    public function quickSheet(Request $request)
+    {
+        $user = $request->user();
+        abort_unless(
+            $user->canAccessTreasury()
+            || $user->hasAnyPermission(['hr.payroll', 'crm.deals', 'crm.quotes']),
+            403
+        );
+
+        $data = $request->validate([
+            'title'      => 'required|string|max:150',
+            'sheet_type' => ['nullable', Rule::in([TreasurySheet::TYPE_MAIN, TreasurySheet::TYPE_SUB])],
+        ]);
+
+        $title = trim($data['title']);
+        $type = $data['sheet_type'] ?? TreasurySheet::TYPE_MAIN;
+        $sheet = TreasurySheet::whereRaw('LOWER(TRIM(title)) = ?', [mb_strtolower($title, 'UTF-8')])->first();
+
+        if (!$sheet) {
+            $sheet = TreasurySheet::create([
+                'title'           => $title,
+                'sheet_type'      => $type,
+                'opening_balance' => 0,
+                'currency'        => 'EGP',
+                'status'          => 'open',
+                'created_by'      => $user->id,
+            ]);
+            ActivityLog::record('treasury_option_saved', $sheet);
+        }
+
+        return response()->json([
+            'id'    => $sheet->id,
+            'label' => $sheet->display_title . ' (' . $sheet->typeLabel() . ')',
         ]);
     }
 

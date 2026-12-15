@@ -71,4 +71,37 @@ class TaskSettingsController extends Controller
 
         return back()->with('success', __('تم حذف لوحة المهام'));
     }
+
+    public function quickBoard(Request $request)
+    {
+        $user = $request->user();
+        abort_unless(
+            $user->isAdmin() || $user->hasAnyPermission(['tasks.board', 'tasks.settings']),
+            403
+        );
+
+        $data = $request->validate([
+            'name' => 'required|string|max:120',
+        ]);
+
+        $name = trim($data['name']);
+        $board = TaskBoard::whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name, 'UTF-8')])->first();
+
+        if (!$board) {
+            $nextSort = ((int) TaskBoard::max('sort_order')) + 1;
+            $board = TaskBoard::create([
+                'name'       => $name,
+                'color'      => 'indigo',
+                'icon'       => '📋',
+                'sort_order' => min(100, max(1, $nextSort)),
+                'created_by' => $user->id,
+            ]);
+            ActivityLog::record('task_settings_updated', null, ['board' => $board->name]);
+        }
+
+        return response()->json([
+            'id'    => $board->id,
+            'label' => $board->icon . ' ' . $board->display_name,
+        ]);
+    }
 }

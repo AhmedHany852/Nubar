@@ -66,6 +66,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->whereNumber('folder')->name('folders.show');
     Route::get('/{folder}', [FolderController::class, 'show'])->whereNumber('folder');
     Route::post('/folders', [FolderController::class, 'store'])->name('folders.store');
+    Route::post('/folders/quick', [FolderController::class, 'quickStore'])->name('folders.quick');
+    Route::post('/treasury/quick-sheet', [Treasury\TreasuryController::class, 'quickSheet'])->name('treasury.quick_sheet');
+    Route::post('/hr/quick-department', [Hr\HrEmployeeController::class, 'storeDepartment'])->name('hr.quick_department');
     Route::patch('/folders/{folder}/icon', [FolderController::class, 'updateIcon'])->name('folders.icon');
     Route::patch('/folders/{folder}/rename', [FolderController::class, 'rename'])->name('folders.rename');
     Route::patch('/folders/{folder}/move', [FolderController::class, 'move'])->name('folders.move');
@@ -215,6 +218,8 @@ Route::middleware(['auth', 'active', 'hr'])->prefix('hr')->name('hr.')->group(fu
 
 Route::middleware(['auth', 'active', 'crm'])->prefix('crm')->name('crm.')->group(function () {
     Route::post('/quick-account', [Crm\CrmAccountController::class, 'quickStore'])->name('accounts.quick');
+    Route::post('/quick-stage', [Crm\CrmSettingsController::class, 'quickStage'])->name('stages.quick');
+    Route::post('/quick-product', [Crm\CrmSettingsController::class, 'quickProduct'])->name('products.quick');
 
     Route::middleware('perm:crm.deals')->group(function () {
         Route::get('/', [Crm\CrmDealController::class, 'index'])->name('deals.index');
@@ -282,6 +287,7 @@ Route::middleware(['auth', 'active', 'crm'])->prefix('crm')->name('crm.')->group
 });
 
 Route::middleware(['auth', 'active', 'tasks'])->prefix('tasks')->name('tasks.')->group(function () {
+    Route::post('/quick-board', [Tasks\TaskSettingsController::class, 'quickBoard'])->name('boards.quick');
     Route::get('/followups', [Tasks\TaskFollowupController::class, 'index'])->middleware('perm:tasks.followups')->name('followups');
     Route::get('/analytics', [Tasks\TaskAnalyticsController::class, 'index'])->middleware('perm:tasks.analytics')->name('analytics');
 

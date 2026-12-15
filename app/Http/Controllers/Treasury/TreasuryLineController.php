@@ -54,6 +54,13 @@ class TreasuryLineController extends Controller
             return $line;
         });
 
+        $lookup = $validator->buildOptionLookup();
+        foreach (['sector', 'management', 'department'] as $cat) {
+            if (filled($data[$cat] ?? null)) {
+                $validator->resolveOrCreateOption($lookup, $cat, (string) $data[$cat]);
+            }
+        }
+
         ActivityLog::record('treasury_line_created', $line);
         return back()->with('success', __('تم إضافة سطر اليومية بنجاح'));
     }
@@ -90,6 +97,13 @@ class TreasuryLineController extends Controller
             $this->saveUploads($request, $line, 'treasury_docs', TreasuryAttachment::KIND_TREASURY_DOC);
             $this->saveUploads($request, $line, 'received_docs', TreasuryAttachment::KIND_RECEIVED_DOC);
         });
+
+        $lookup = $validator->buildOptionLookup();
+        foreach (['sector', 'management', 'department'] as $cat) {
+            if (filled($data[$cat] ?? null)) {
+                $validator->resolveOrCreateOption($lookup, $cat, (string) $data[$cat]);
+            }
+        }
 
         ActivityLog::record('treasury_line_updated', $line);
         return back()->with('success', __('تم تحديث سطر اليومية'));

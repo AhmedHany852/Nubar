@@ -303,7 +303,12 @@
                     </div>
                     <div>
                         <label class="mb-1 block font-semibold text-slate-700">{{ __('اللوحة (Board)') }}</label>
-                        <select name="board_id" class="dms-select">
+                        <select name="board_id" class="dms-select"
+                                data-quick-add-url="{{ route('tasks.boards.quick') }}"
+                                data-quick-add-field="name"
+                                data-quick-add-label="{{ __('إضافة لوحة جديدة...') }}"
+                                data-quick-add-placeholder="{{ __('اكتب اسم اللوحة الجديدة...') }}"
+                                data-quick-add-sync="task_board">
                             <option value="">{{ __('بدون') }}</option>
                             @foreach ($boards as $b)
                                 <option value="{{ $b->id }}" @selected($task->board_id == $b->id)>{{ $b->icon }} {{ $b->display_name }}</option>
@@ -372,7 +377,13 @@
                     </div>
                     <div>
                         <label class="mb-1 block font-semibold text-slate-700">{{ __('فولدر أرشيف DMS') }}</label>
-                        <select name="folder_id" class="dms-select">
+                        <select name="folder_id" class="dms-select"
+                                data-quick-add-url="{{ route('folders.quick') }}"
+                                data-quick-add-field="name"
+                                data-quick-add-extra='@json(["module" => "tasks"])'
+                                data-quick-add-label="{{ __('إضافة فولدر جديد...') }}"
+                                data-quick-add-placeholder="{{ __('اكتب اسم الفولدر الجديد...') }}"
+                                data-quick-add-sync="dms_folder">
                             <option value="">{{ __('بدون ربط') }}</option>
                             @foreach ($folders as $f)
                                 <option value="{{ $f->id }}" @selected($task->folder_id == $f->id)>{{ $f->display_name }}</option>

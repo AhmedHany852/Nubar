@@ -699,14 +699,6 @@
                             <option value="{{ $emp->id }}">{{ $emp->display_name }}@if ($emp->employee_code) ({{ $emp->employee_code }})@endif</option>
                         @endforeach
                     </select>
-                    @if ($allEmployees->isEmpty())
-                        <div class="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
-                            <span>{{ __('يجب إضافة الموظفين أولاً قبل تسجيل الخطوط.') }}</span>
-                            @if (auth()->user()->hasPermission('hr.employees'))
-                                <a href="{{ route('hr.employees.index') }}" class="shrink-0 font-bold text-brand hover:underline">{{ __('إضافة موظف') }} ←</a>
-                            @endif
-                        </div>
-                    @endif
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
@@ -809,14 +801,6 @@
                             <option value="{{ $emp->id }}">{{ $emp->display_name }}@if ($emp->employee_code) ({{ $emp->employee_code }})@endif</option>
                         @endforeach
                     </select>
-                    @if ($allEmployees->isEmpty())
-                        <div class="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
-                            <span>{{ __('يجب إضافة الموظفين أولاً قبل تسجيل الفواتير.') }}</span>
-                            @if (auth()->user()->hasPermission('hr.employees'))
-                                <a href="{{ route('hr.employees.index') }}" class="shrink-0 font-bold text-brand hover:underline">{{ __('إضافة موظف') }} ←</a>
-                            @endif
-                        </div>
-                    @endif
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>

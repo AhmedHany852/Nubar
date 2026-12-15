@@ -176,25 +176,27 @@ class TreasuryExcelService
     private function mapHeader(string $header): ?string
     {
         $h = mb_strtolower(trim($header), 'UTF-8');
+        $h = preg_replace('/[*:\(\)\[\]\x{0640}]+/u', ' ', $h) ?? $h;
+        $h = trim(preg_replace('/\s+/u', ' ', $h) ?? $h);
         $h = str_replace(['أ', 'إ', 'آ', 'ة', 'ى'], ['ا', 'ا', 'ا', 'ه', 'ي'], $h);
 
         $aliases = [
-            'entry_date'       => ['entry_date', 'date', 'التاريخ', 'تاريخ'],
+            'entry_date'       => ['entry_date', 'date', 'التاريخ', 'تاريخ', 'تاريخ القيد', 'تاريخ العمليه'],
             'sector'           => ['sector', 'القطاع', 'قطاع'],
             'management'       => ['management', 'الاداره', 'اداره'],
             'department'       => ['department', 'القسم', 'قسم'],
-            'responsible_name' => ['responsible_name', 'responsible', 'اسم المسئول', 'اسم المسؤول', 'المسؤول'],
+            'responsible_name' => ['responsible_name', 'responsible', 'اسم المسئول', 'اسم المسؤول', 'المسؤول', 'المسئول'],
             'executor_name'    => ['executor_name', 'executor', 'اسم المنفذ', 'المنفذ'],
-            'receiver_name'    => ['receiver_name', 'receiver', 'اسم المستقبل', 'المستقبل'],
-            'document_number'  => ['document_number', 'document', 'بيان / رقم المستند', 'رقم المستند', 'المستند'],
+            'receiver_name'    => ['receiver_name', 'receiver', 'اسم المستقبل', 'المستقبل', 'المستلم'],
+            'document_number'  => ['document_number', 'document', 'بيان / رقم المستند', 'رقم المستند', 'المستند', 'البيان', 'بيان', 'رقم الفاتوره'],
             'invoice_status'   => ['invoice_status', 'نوع الفاتوره', 'حاله الفاتوره', 'الفاتوره'],
-            'incoming_amount'  => ['incoming_amount', 'incoming', 'الوارد', 'وارد'],
-            'outgoing_amount'  => ['outgoing_amount', 'outgoing', 'المنصرف', 'منصرف'],
-            'nubar_party'      => ['nubar_party', 'جهه صرف/استلام نوبار', 'جهه نوبار'],
-            'client_party'     => ['client_party', 'جهه صرف/استلام العميل', 'جهه العميل'],
+            'incoming_amount'  => ['incoming_amount', 'incoming', 'الوارد', 'وارد', 'المبلغ الوارد'],
+            'outgoing_amount'  => ['outgoing_amount', 'outgoing', 'المنصرف', 'منصرف', 'المبلغ المنصرف'],
+            'nubar_party'      => ['nubar_party', 'جهه صرف/استلام نوبار', 'جهه نوبار', 'جهه صرف نوبار', 'جهه استلام نوبار'],
+            'client_party'     => ['client_party', 'جهه صرف/استلام العميل', 'جهه العميل', 'العميل', 'اسم العميل', 'جهه الصرف', 'جهه الاستلام'],
             'account_name'     => ['account_name', 'account', 'اسم الحساب', 'الحساب'],
-            'payment_method'   => ['payment_method', 'طريقه الدفع'],
-            'notes'            => ['notes', 'ملاحظات'],
+            'payment_method'   => ['payment_method', 'طريقه الدفع', 'طريقه السداد', 'الدفع'],
+            'notes'            => ['notes', 'ملاحظات', 'ملاحظه'],
         ];
 
         foreach ($aliases as $key => $list) {
@@ -259,6 +261,15 @@ class TreasuryExcelService
         }
 
         $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        if ($sheetXml === false) {
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $name = (string) $zip->getNameIndex($i);
+                if (str_starts_with($name, 'xl/worksheets/sheet') && str_ends_with($name, '.xml')) {
+                    $sheetXml = $zip->getFromIndex($i);
+                    break;
+                }
+            }
+        }
         $zip->close();
 
         if ($sheetXml === false) {

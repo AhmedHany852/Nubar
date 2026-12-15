@@ -252,7 +252,12 @@
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('المرحلة') }} *</label>
-                        <select name="stage_id" required class="dms-select">
+                        <select name="stage_id" required class="dms-select"
+                                data-quick-add-url="{{ route('crm.stages.quick') }}"
+                                data-quick-add-field="name"
+                                data-quick-add-label="{{ __('إضافة مرحلة جديدة...') }}"
+                                data-quick-add-placeholder="{{ __('اكتب اسم المرحلة الجديدة...') }}"
+                                data-quick-add-sync="crm_stage">
                             @foreach ($stages as $st)
                                 <option value="{{ $st->id }}">{{ $st->display_name }}</option>
                             @endforeach
@@ -335,7 +340,13 @@
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('فولدر DMS') }}</label>
-                        <select name="folder_id" class="dms-select">
+                        <select name="folder_id" class="dms-select"
+                                data-quick-add-url="{{ route('folders.quick') }}"
+                                data-quick-add-field="name"
+                                data-quick-add-extra='@json(["module" => "crm"])'
+                                data-quick-add-label="{{ __('إضافة فولدر جديد...') }}"
+                                data-quick-add-placeholder="{{ __('اكتب اسم الفولدر الجديد...') }}"
+                                data-quick-add-sync="dms_folder">
                             <option value="">{{ __('بدون ربط') }}</option>
                             @foreach ($folders as $f)
                                 <option value="{{ $f->id }}" @selected($account->folder_id === $f->id)>{{ $f->display_name }}</option>

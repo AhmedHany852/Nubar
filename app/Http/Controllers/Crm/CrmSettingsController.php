@@ -122,4 +122,82 @@ class CrmSettingsController extends Controller
         $product->delete();
         return back()->with('success', __('تم حذف الصنف'));
     }
+
+    public function quickStage(Request $request)
+    {
+        $user = $request->user();
+        abort_unless(
+            $user->isAdmin() || $user->hasAnyPermission(['crm.deals', 'crm.leads', 'crm.settings']),
+            403
+        );
+
+        $data = $request->validate([
+            'name' => 'required|string|max:100',
+        ]);
+
+        $name = trim($data['name']);
+        $stage = CrmStage::whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name, 'UTF-8')])->first();
+
+        if (!$stage) {
+            $nextSort = ((int) CrmStage::max('sort_order')) + 1;
+            $stage = CrmStage::create([
+                'name'         => $name,
+                'slug'         => (Str::slug($name, '_') ?: 'stage') . '_' . Str::lower(Str::random(4)),
+                'probability'  => 50,
+                'color'        => 'indigo',
+                'sort_order'   => min(100, max(1, $nextSort)),
+                'rotting_days' => 14,
+                'is_won'       => false,
+                'is_lost'      => false,
+            ]);
+            ActivityLog::record('crm_settings_updated', null, ['stage' => $stage->name]);
+        }
+
+        return response()->json([
+            'id'    => $stage->id,
+            'label' => $stage->display_name,
+        ]);
+    }
+
+    public function quickProduct(Request $request)
+    {
+        $user = $request->user();
+        abort_unless(
+            $user->isAdmin() || $user->hasAnyPermission(['crm.quotes', 'crm.settings']),
+            403
+        );
+
+        $data = $request->validate([
+            'name'       => 'required|string|max:180',
+            'unit_price' => 'nullable|numeric|min:0|max:999999999.99',
+        ]);
+
+        $name = trim($data['name']);
+        $product = CrmProduct::whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name, 'UTF-8')])->first();
+
+        if ($product) {
+            if (!$product->is_active) {
+                $product->update(['is_active' => true]);
+            }
+        } else {
+            $crm = Setting::crmConfig();
+            $product = CrmProduct::create([
+                'sku'         => 'PRD-' . strtoupper(Str::random(5)),
+                'name'        => $name,
+                'unit'        => __('قطعة'),
+                'unit_price'  => round((float) ($data['unit_price'] ?? 0), 2),
+                'tax_rate'    => (float) ($crm['default_tax_pct'] ?? 14),
+                'is_active'   => true,
+                'created_by'  => $user->id,
+            ]);
+            ActivityLog::record('crm_settings_updated', null, ['product' => $product->name]);
+        }
+
+        return response()->json([
+            'id'    => $product->id,
+            'label' => $product->display_name,
+            'price' => (float) $product->unit_price,
+            'tax'   => (float) $product->tax_rate,
+        ]);
+    }
 }

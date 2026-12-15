@@ -113,7 +113,13 @@ class HrEmployeeController extends Controller
         ]);
 
         $name = trim($data['name']);
-        $emp = HrEmployee::where('name', $name)->first();
+        $emp = HrEmployee::withTrashed()
+            ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name, 'UTF-8')])
+            ->first();
+
+        if ($emp && $emp->trashed()) {
+            $emp->restore();
+        }
 
         if (!$emp) {
             $nextCode = 'EMP-' . str_pad((string) ((int) HrEmployee::withTrashed()->max('id') + 1), 4, '0', STR_PAD_LEFT);
@@ -137,6 +143,13 @@ class HrEmployeeController extends Controller
 
     public function storeDepartment(Request $request)
     {
+        abort_unless(
+            $request->user()->isAdmin()
+            || $request->user()->canAccessHr()
+            || $request->user()->canAccessTasks(),
+            403
+        );
+
         $data = $request->validate([
             'name'         => 'required|string|max:150',
             'name_en'      => 'nullable|string|max:150',
@@ -145,7 +158,7 @@ class HrEmployeeController extends Controller
         ]);
 
         $name = trim($data['name']);
-        $dept = HrDepartment::where('name', $name)->first();
+        $dept = HrDepartment::whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name, 'UTF-8')])->first();
 
         if (!$dept) {
             $dept = HrDepartment::create([
