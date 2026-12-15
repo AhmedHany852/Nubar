@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\TreasuryCustody;
 use App\Models\TreasuryLine;
 use App\Models\TreasuryOption;
 use Illuminate\Support\Collection;
@@ -171,6 +172,179 @@ class TreasuryExcelService
         }
 
         return $parsed;
+    }
+
+    public function exportCustodies(Collection $custodies, string $outputPath): void
+    {
+        $headers = [
+            __('كود العهدة'),
+            __('النوع'),
+            __('المستلم / الموظف'),
+            __('الخزنة المصروف منها'),
+            __('تاريخ الصرف'),
+            __('موعد التسوية المتوقع'),
+            __('مبلغ العهدة'),
+            __('المسوّى بمصروفات'),
+            __('المردود نقداً'),
+            __('المتبقي'),
+            __('الحالة'),
+            __('رقم المستند'),
+            __('الغرض / البيان'),
+            __('ملاحظات'),
+        ];
+
+        $rows = [$headers];
+        foreach ($custodies as $c) {
+            /** @var TreasuryCustody $c */
+            $rows[] = [
+                $c->custody_code,
+                __(TreasuryCustody::HOLDER_TYPES[$c->holder_type] ?? $c->holder_type),
+                $c->display_holder_name,
+                $c->sourceSheet?->display_title ?? '',
+                $c->issued_date?->format('Y-m-d') ?? '',
+                $c->due_date?->format('Y-m-d') ?? '',
+                (float) $c->issued_amount,
+                (float) $c->settled_expenses_amount,
+                (float) $c->returned_cash_amount,
+                (float) $c->remaining_amount,
+                __(TreasuryCustody::STATUSES[$c->status] ?? $c->status),
+                $c->document_number ?? '',
+                $c->purpose ?? '',
+                $c->notes ?? '',
+            ];
+        }
+
+        $this->writeXlsx($outputPath, [
+            ['name' => 'Custodies', 'rows' => $rows, 'numeric_cols' => [6, 7, 8, 9]],
+        ]);
+    }
+
+    public function exportCustodyTemplate(string $outputPath, ?string $defaultSheetTitle = null): void
+    {
+        $sheetLabel = $defaultSheetTitle ?: __('الخزينة الرئيسية');
+        $headers = [
+            __('المستلم / الموظف'),
+            __('النوع'),
+            __('الخزنة المصروف منها'),
+            __('تاريخ الصرف'),
+            __('موعد التسوية المتوقع'),
+            __('مبلغ العهدة'),
+            __('المسوّى بمصروفات'),
+            __('المردود نقداً'),
+            __('رقم المستند'),
+            __('الغرض / البيان'),
+            __('ملاحظات'),
+        ];
+
+        $rows = [
+            $headers,
+            [
+                'أحمد محمد',
+                __('موظف'),
+                $sheetLabel,
+                now()->format('Y-m-d'),
+                now()->addDays(7)->format('Y-m-d'),
+                5000,
+                0,
+                0,
+                'DOC-101',
+                __('مشتريات وتشغيل'),
+                __('عهدة مفتوحة جديدة'),
+            ],
+            [
+                'كريم علي',
+                __('موظف'),
+                $sheetLabel,
+                now()->format('Y-m-d'),
+                '',
+                3000,
+                1200,
+                0,
+                'DOC-102',
+                __('نثريات موقع'),
+                __('تم تسوية جزء منها'),
+            ],
+        ];
+
+        $notesRows = [
+            [__('العمود'), __('الشرح')],
+            [__('المستلم / الموظف'), __('مطلوب: اسم الموظف أو اسم الخزنة الفرعية (أي اسم جديد يتسجل تلقائياً في الموظفين والمستخدمين)')],
+            [__('النوع'), __('اختياري: موظف (افتراضي) أو خزنة فرعية')],
+            [__('الخزنة المصروف منها'), __('اختياري: لو تُركت فارغة يتم الصرف من الخزنة المختارة في نافذة الاستيراد')],
+            [__('تاريخ الصرف'), __('اختياري: صيغة YYYY-MM-DD (ولو فارغ يسجل بتاريخ اليوم)')],
+            [__('مبلغ العهدة'), __('مطلوب: رقم أكبر من صفر')],
+            [__('المسوّى بمصروفات'), __('اختياري: لو تم تسوية جزء أو كل العهدة بالفعل قبل الاستيراد')],
+            [__('المردود نقداً'), __('اختياري: المبلغ النقدي المرتجع للخزنة إن وجد')],
+        ];
+
+        $this->writeXlsx($outputPath, [
+            ['name' => 'Custodies Template', 'rows' => $rows, 'numeric_cols' => [5, 6, 7]],
+            ['name' => 'Instructions', 'rows' => $notesRows, 'numeric_cols' => []],
+        ]);
+    }
+
+    public function parseCustodyFile(string $path, string $extension): array
+    {
+        $rawRows = strtolower($extension) === 'csv'
+            ? $this->readCsv($path)
+            : $this->readXlsx($path);
+
+        if (count($rawRows) < 2) {
+            return [];
+        }
+
+        $headerRow = array_map(fn ($h) => $this->mapCustodyHeader((string) $h), $rawRows[0]);
+        $parsed = [];
+
+        foreach (array_slice($rawRows, 1) as $idx => $row) {
+            $assoc = [];
+            $hasAnyValue = false;
+            foreach ($headerRow as $colIdx => $key) {
+                if ($key === null) {
+                    continue;
+                }
+                $val = trim((string) ($row[$colIdx] ?? ''));
+                if ($val !== '') {
+                    $hasAnyValue = true;
+                }
+                $assoc[$key] = $val;
+            }
+            if ($hasAnyValue) {
+                $parsed[] = ['row_number' => $idx + 2, 'data' => $assoc];
+            }
+        }
+
+        return $parsed;
+    }
+
+    private function mapCustodyHeader(string $header): ?string
+    {
+        $h = mb_strtolower(trim($header), 'UTF-8');
+        $h = preg_replace('/[*:\(\)\[\]\x{0640}]+/u', ' ', $h) ?? $h;
+        $h = trim(preg_replace('/\s+/u', ' ', $h) ?? $h);
+        $h = str_replace(['أ', 'إ', 'آ', 'ة', 'ى'], ['ا', 'ا', 'ا', 'ه', 'ي'], $h);
+
+        $aliases = [
+            'holder_name'     => ['holder_name', 'employee', 'employee_name', 'name', 'المستلم / الموظف', 'المستلم', 'اسم الموظف', 'الموظف', 'الشخص / الجهه', 'الشخص', 'الجهه', 'الاسم', 'مستلم العهده', 'صاحب العهده'],
+            'holder_type'     => ['holder_type', 'type', 'النوع', 'نوع العهده', 'نوع المستلم'],
+            'source_sheet'    => ['source_sheet', 'sheet', 'الخزنه المصروف منها', 'من خزنه', 'من خزنه / البيان', 'الخزنه', 'الدفتر'],
+            'issued_date'     => ['issued_date', 'date', 'تاريخ الصرف', 'التاريخ', 'تاريخ'],
+            'due_date'        => ['due_date', 'موعد التسويه المتوقع', 'موعد التسويه', 'تاريخ التسويه', 'تاريخ الاستحقاق'],
+            'issued_amount'   => ['issued_amount', 'amount', 'مبلغ العهده', 'المبلغ', 'قيمه العهده', 'القيمه', 'المنصرف'],
+            'settled_amount'  => ['settled_amount', 'settled', 'المسوي بمصروفات', 'المسوى بمصروفات', 'المسوي', 'المسوى', 'المبلغ المسوي', 'التسويه', 'المصروفات المسواه'],
+            'returned_amount' => ['returned_amount', 'returned', 'المردود نقدا', 'رد نقدي', 'مرتجع نقدي', 'المرتجع'],
+            'document_number' => ['document_number', 'doc', 'document', 'رقم المستند', 'رقم السند', 'المستند'],
+            'purpose'         => ['purpose', 'الغرض / البيان', 'الغرض', 'البيان', 'التفاصيل'],
+            'notes'           => ['notes', 'ملاحظات', 'ملاحظه'],
+        ];
+
+        foreach ($aliases as $key => $list) {
+            if (in_array($h, $list, true)) {
+                return $key;
+            }
+        }
+
+        return null;
     }
 
     private function mapHeader(string $header): ?string

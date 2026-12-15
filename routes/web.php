@@ -136,6 +136,9 @@ Route::middleware(['auth', 'active', 'treasury'])->prefix('treasury')->name('tre
 
     Route::middleware('perm:treasury.custodies')->prefix('custodies')->name('custodies.')->group(function () {
         Route::get('/', [Treasury\TreasuryCustodyController::class, 'index'])->name('index');
+        Route::get('/export', [Treasury\TreasuryCustodyController::class, 'export'])->name('export');
+        Route::get('/template', [Treasury\TreasuryCustodyController::class, 'template'])->name('template');
+        Route::post('/import', [Treasury\TreasuryCustodyController::class, 'import'])->name('import');
         Route::post('/', [Treasury\TreasuryCustodyController::class, 'store'])->name('store');
         Route::post('/quick-employee', [Treasury\TreasuryCustodyController::class, 'quickEmployee'])->name('quick_employee');
         Route::post('/quick-sheet', [Treasury\TreasuryCustodyController::class, 'quickSheet'])->name('quick_sheet');

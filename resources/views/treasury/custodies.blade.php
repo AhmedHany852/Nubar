@@ -4,6 +4,7 @@
 @section('content')
 <div x-data="{
     issueModal: false,
+    importModal: false,
     issueType: 'employee',
     issueSourceId: @js($sheets->first()?->id ?? ''),
     issueTargetId: @js($subSheets->first()?->id ?? ''),
@@ -66,6 +67,27 @@
                     <span class="rounded bg-emerald-200/80 px-1.5 py-0.5 text-[10px] font-bold tabular-nums">{{ $openCustodyOptions->count() }}</span>
                 </button>
             @endif
+            <button type="button" @click="importModal = true"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0">
+                <svg class="h-3.5 w-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                </svg>
+                <span>{{ __('استيراد Excel') }}</span>
+            </button>
+            <a href="{{ route('treasury.custodies.export', request()->query()) }}"
+               class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0">
+                <svg class="h-3.5 w-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                </svg>
+                <span>{{ __('تصدير Excel') }}</span>
+            </a>
+            <a href="{{ route('treasury.custodies.template') }}"
+               class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 hover:bg-slate-50 whitespace-nowrap shrink-0">
+                <svg class="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                </svg>
+                <span>{{ __('نموذج الاستيراد') }}</span>
+            </a>
             <a href="{{ route('treasury.index') }}"
                class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0">
                 <span>📒 {{ __('يومية الخزنة') }}</span>
@@ -726,5 +748,61 @@
             </div>
         </div>
     </template>
+
+    {{-- Excel Import Modal --}}
+    <div x-show="importModal" x-cloak @keydown.escape.window="importModal = false"
+         class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
+        <form method="POST" action="{{ route('treasury.custodies.import') }}" enctype="multipart/form-data"
+              @click.outside="importModal = false"
+              x-data="{ fileName: '' }"
+              class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl">
+            @csrf
+
+            <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+                <h3 class="text-base font-bold text-slate-900">{{ __('استيراد العُهد من Excel') }}</h3>
+                <button type="button" @click="importModal = false"
+                        class="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">✕</button>
+            </div>
+
+            <div class="space-y-4 p-6">
+                <p class="text-xs leading-5 text-slate-500">
+                    {{ __('ارفع ملف .xlsx أو .csv يحتوي على أسماء المستلمين ومبالغ العُهد. أي موظف أو مستخدم جديد يتسجل تلقائياً في الموظفين والمستخدمين.') }}
+                </p>
+
+                <div>
+                    <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('الخزنة الافتراضية للصرف') }}</label>
+                    <select name="source_sheet_id" class="dms-select"
+                            data-quick-add-url="{{ route('treasury.custodies.quick_sheet') }}"
+                            data-quick-add-field="title"
+                            data-quick-add-type-field="sheet_type"
+                            data-quick-add-type-default="main"
+                            data-quick-add-label="{{ __('إضافة خزنة جديدة...') }}"
+                            data-quick-add-placeholder="{{ __('اسم الخزنة الجديدة...') }}"
+                            data-quick-add-sync="custody_sheet">
+                        @foreach ($sheets as $sh)
+                            <option value="{{ $sh->id }}" @selected((string) $sheetFilter === (string) $sh->id)>{{ $sh->display_title }} ({{ $sh->typeLabel() }})</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <label class="flex h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-3 text-xs transition hover:border-slate-400 hover:bg-slate-50">
+                    <span class="font-semibold text-slate-700 whitespace-nowrap">{{ __('اختر ملفات') }}</span>
+                    <span class="truncate text-slate-400" :class="fileName ? 'font-medium text-slate-700' : 'text-slate-400'"
+                          x-text="fileName || @js(__('لم يتم اختيار ملفات'))"></span>
+                    <input type="file" name="file" accept=".xlsx,.csv" required class="sr-only"
+                           @change="fileName = $event.target.files[0]?.name || ''">
+                </label>
+            </div>
+
+            <div class="flex items-center justify-between border-t border-slate-100 bg-slate-50/80 px-6 py-3.5">
+                <a href="{{ route('treasury.custodies.template') }}" class="text-xs font-semibold text-brand hover:underline">{{ __('تحميل نموذج جاهز') }}</a>
+                <div class="flex gap-2">
+                    <button type="button" @click="importModal = false"
+                            class="h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-100">{{ __('إلغاء') }}</button>
+                    <button class="btn-brand h-10 rounded-lg px-5 text-sm font-semibold shadow-sm">{{ __('استيراد') }}</button>
+                </div>
+            </div>
+        </form>
+    </div>
 </div>
 @endsection
