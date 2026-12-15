@@ -348,7 +348,12 @@
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('ربط بحساب مستخدم') }}</label>
-                    <select name="user_id" x-model="f.user_id" class="dms-select">
+                    <select name="user_id" x-model="f.user_id" class="dms-select"
+                            data-quick-add-url="{{ route('lookup.quick_user') }}"
+                            data-quick-add-field="name"
+                            data-quick-add-label="{{ __('إضافة مستخدم جديد...') }}"
+                            data-quick-add-placeholder="{{ __('اكتب اسم المستخدم الجديد...') }}"
+                            data-quick-add-sync="dms_user">
                         <option value="">{{ __('غير مرتبط') }}</option>
                         @foreach ($users as $u)
                             <option value="{{ $u->id }}">{{ $u->name }}</option>

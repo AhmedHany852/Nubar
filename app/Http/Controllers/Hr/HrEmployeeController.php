@@ -8,6 +8,7 @@ use App\Models\HrDepartment;
 use App\Models\HrEmployee;
 use App\Models\HrEmployeeMobileLine;
 use App\Models\User;
+use App\Services\UserDirectoryRegistrar;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
@@ -100,7 +101,7 @@ class HrEmployeeController extends Controller
         return back()->with('success', __('تم أرشفة ملف الموظف'));
     }
 
-    public function quickStore(Request $request)
+    public function quickStore(Request $request, UserDirectoryRegistrar $registrar)
     {
         abort_unless(
             $request->user()->isAdmin()
@@ -113,6 +114,7 @@ class HrEmployeeController extends Controller
         ]);
 
         $name = trim($data['name']);
+        $linkedUser = $registrar->ensureByName($name);
         $emp = HrEmployee::withTrashed()
             ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name, 'UTF-8')])
             ->first();
@@ -124,6 +126,7 @@ class HrEmployeeController extends Controller
         if (!$emp) {
             $nextCode = 'EMP-' . str_pad((string) ((int) HrEmployee::withTrashed()->max('id') + 1), 4, '0', STR_PAD_LEFT);
             $emp = HrEmployee::create([
+                'user_id'       => $linkedUser?->id,
                 'employee_code' => $nextCode,
                 'name'          => $name,
                 'job_title'     => __('موظف'),
@@ -133,6 +136,8 @@ class HrEmployeeController extends Controller
                 'created_by'    => $request->user()->id,
             ]);
             ActivityLog::record('hr_employee_created', $emp);
+        } elseif ($linkedUser && !$emp->user_id) {
+            $emp->update(['user_id' => $linkedUser->id]);
         }
 
         return response()->json([

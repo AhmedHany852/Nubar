@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CrmAccount;
 use App\Models\CrmDeal;
 use App\Models\User;
+use App\Services\UserDirectoryRegistrar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -92,6 +93,28 @@ class LookupController extends Controller
                 'label' => $d->code . ' — ' . $d->title,
                 'meta'  => $d->code,
             ])->values(),
+        ]);
+    }
+
+    public function quickUser(Request $request, UserDirectoryRegistrar $registrar): JsonResponse
+    {
+        $actor = $request->user();
+        abort_unless(
+            $actor->isAdmin()
+            || $actor->hasAnyPermission(['admin.users', 'treasury.custodies', 'treasury.settings', 'treasury.view', 'hr.employees', 'tasks.board', 'crm.deals']),
+            403
+        );
+
+        $data = $request->validate([
+            'name' => 'required|string|max:150',
+        ]);
+
+        $created = $registrar->ensureByName($data['name']);
+        abort_unless($created !== null, 422, __('اكتب اسم المستخدم بشكل صحيح.'));
+
+        return response()->json([
+            'id'    => $created->id,
+            'label' => $created->name,
         ]);
     }
 }

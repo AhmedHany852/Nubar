@@ -1283,7 +1283,12 @@
                             </div>
                             <div>
                                 <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('أمين الخزنة') }}</label>
-                                <select name="custodian_user_id" class="dms-select">
+                                <select name="custodian_user_id" class="dms-select"
+                                        data-quick-add-url="{{ route('lookup.quick_user') }}"
+                                        data-quick-add-field="name"
+                                        data-quick-add-label="{{ __('إضافة مستخدم جديد...') }}"
+                                        data-quick-add-placeholder="{{ __('اكتب اسم المستخدم الجديد...') }}"
+                                        data-quick-add-sync="dms_user">
                                     <option value="">{{ __('غير محدد') }}</option>
                                     @foreach ($users as $u)
                                         <option value="{{ $u->id }}" @selected($activeSheet->custodian_user_id === $u->id)>{{ $u->name }}</option>
@@ -1363,7 +1368,12 @@
                         </div>
                         <div>
                             <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('أمين الخزنة') }}</label>
-                            <select name="custodian_user_id" class="dms-select">
+                            <select name="custodian_user_id" class="dms-select"
+                                    data-quick-add-url="{{ route('lookup.quick_user') }}"
+                                    data-quick-add-field="name"
+                                    data-quick-add-label="{{ __('إضافة مستخدم جديد...') }}"
+                                    data-quick-add-placeholder="{{ __('اكتب اسم المستخدم الجديد...') }}"
+                                    data-quick-add-sync="dms_user">
                                 <option value="">{{ __('غير محدد') }}</option>
                                 @foreach ($users as $u)
                                     <option value="{{ $u->id }}">{{ $u->name }}</option>

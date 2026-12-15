@@ -8,6 +8,7 @@ use App\Models\TreasuryLine;
 use App\Models\TreasurySheet;
 use App\Services\TreasuryExcelService;
 use App\Services\TreasuryFieldValidator;
+use App\Services\UserDirectoryRegistrar;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -64,7 +65,7 @@ class TreasuryExcelController extends Controller
         return response()->download($tmp, 'treasury-import-template.xlsx')->deleteFileAfterSend(true);
     }
 
-    public function import(Request $request, TreasuryExcelService $excel, TreasuryFieldValidator $validator)
+    public function import(Request $request, TreasuryExcelService $excel, TreasuryFieldValidator $validator, UserDirectoryRegistrar $userRegistrar)
     {
         $request->validate([
             'sheet_id' => 'nullable|exists:treasury_sheets,id',
@@ -109,8 +110,11 @@ class TreasuryExcelController extends Controller
             return back()->withErrors($errors);
         }
 
-        DB::transaction(function () use (&$prepared, &$lookup, $sheetId, $request, $validator) {
+        $newUsersCount = 0;
+
+        DB::transaction(function () use (&$prepared, &$lookup, $sheetId, $request, $validator, $userRegistrar, &$newUsersCount) {
             $userId = $request->user()->id;
+            $userCache = [];
             $metaCols = [
                 'nubar_party'    => ['id_col' => 'nubar_party_id', 'label_col' => 'nubar_party_label'],
                 'client_party'   => ['id_col' => 'client_party_id', 'label_col' => 'client_party_label'],
@@ -133,6 +137,12 @@ class TreasuryExcelController extends Controller
                     }
                 }
 
+                foreach (['responsible_name', 'executor_name', 'receiver_name'] as $personCol) {
+                    if (filled($item[$personCol] ?? null)) {
+                        $userRegistrar->ensureByName((string) $item[$personCol], $userCache, $newUsersCount);
+                    }
+                }
+
                 unset($item['_ensure_options'], $item['_missing_options']);
 
                 TreasuryLine::create(array_merge($item, [
@@ -142,7 +152,16 @@ class TreasuryExcelController extends Controller
             }
         });
 
-        ActivityLog::record('treasury_imported', null, ['count' => count($prepared)]);
-        return back()->with('success', __('تم استيراد :count سطر بنجاح.', ['count' => count($prepared)]));
+        ActivityLog::record('treasury_imported', null, [
+            'count'     => count($prepared),
+            'new_users' => $newUsersCount,
+        ]);
+
+        $msg = __('تم استيراد :count سطر بنجاح.', ['count' => count($prepared)]);
+        if ($newUsersCount > 0) {
+            $msg .= ' ' . __('وتم تسجيل :users مستخدم جديد.', ['users' => $newUsersCount]);
+        }
+
+        return back()->with('success', $msg);
     }
 }

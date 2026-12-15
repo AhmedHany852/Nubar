@@ -89,6 +89,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::middleware('throttle:120,1')->prefix('lookup')->name('lookup.')->group(function () {
         Route::get('/users', [LookupController::class, 'users'])->name('users');
+        Route::post('/quick-user', [LookupController::class, 'quickUser'])->name('quick_user');
         Route::get('/crm-accounts', [LookupController::class, 'crmAccounts'])->name('crm_accounts');
         Route::get('/crm-deals', [LookupController::class, 'crmDeals'])->name('crm_deals');
     });

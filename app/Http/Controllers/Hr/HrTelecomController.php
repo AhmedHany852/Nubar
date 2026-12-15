@@ -8,6 +8,7 @@ use App\Models\HrEmployee;
 use App\Models\HrEmployeeMobileLine;
 use App\Models\HrTelecomBill;
 use App\Models\Setting;
+use App\Services\UserDirectoryRegistrar;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -419,7 +420,7 @@ class HrTelecomController extends Controller
             ->with('success', $msg);
     }
 
-    public function importCsv(Request $request)
+    public function importCsv(Request $request, UserDirectoryRegistrar $userRegistrar)
     {
         $category = $this->resolveCategory($request->input('category', 'telecom'));
         $data = $request->validate([
@@ -457,8 +458,9 @@ class HrTelecomController extends Controller
 
         $matched = 0;
         $autoCreatedLines = 0;
+        $userCache = [];
 
-        DB::transaction(function () use ($rows, $lines, $data, $request, $category, $hasCatCol, $hasBillCat, $defaultMode, $digitMap, &$matched, &$autoCreatedLines) {
+        DB::transaction(function () use ($rows, $lines, $data, $request, $category, $hasCatCol, $hasBillCat, $defaultMode, $digitMap, $userRegistrar, &$userCache, &$matched, &$autoCreatedLines) {
             foreach ($rows as $row) {
                 $row = trim($row);
                 if ($row === '') {
@@ -502,9 +504,12 @@ class HrTelecomController extends Controller
                         $employee->restore();
                     }
 
+                    $linkedUser = $empInput !== '' ? $userRegistrar->ensureByName($empInput, $userCache) : null;
+
                     if (!$employee) {
                         $nextCode = 'EMP-' . str_pad((string) ((int) HrEmployee::withTrashed()->max('id') + 1), 4, '0', STR_PAD_LEFT);
                         $employee = HrEmployee::create([
+                            'user_id'       => $linkedUser?->id,
                             'employee_code' => $nextCode,
                             'name'          => mb_substr($empName, 0, 180),
                             'job_title'     => __('موظف'),
@@ -513,6 +518,8 @@ class HrTelecomController extends Controller
                             'status'        => 'active',
                             'created_by'    => $request->user()->id,
                         ]);
+                    } elseif ($linkedUser && !$employee->user_id) {
+                        $employee->update(['user_id' => $linkedUser->id]);
                     }
 
                     $carrier = in_array($carrierInput, ['etisalat', 'vodafone', 'orange', 'we', 'total', 'other'], true)

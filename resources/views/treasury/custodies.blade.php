@@ -396,7 +396,7 @@
          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
         <form method="POST" action="{{ route('treasury.custodies.store') }}"
               @click.outside="issueModal = false"
-              x-data="{ empId: '', customName: '' }"
+              x-data="{ empId: '' }"
               class="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
             @csrf
             <input type="hidden" name="holder_type" :value="issueType">
@@ -460,7 +460,7 @@
 
                     <template x-if="issueType === 'employee'">
                         <div>
-                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('الموظف (من شؤون الموظفين)') }}</label>
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('الموظف') }}</label>
                             <select name="employee_id" x-model="empId" class="dms-select"
                                     data-quick-add-url="{{ route('treasury.custodies.quick_employee') }}"
                                     data-quick-add-field="name"
@@ -479,7 +479,12 @@
                 <div x-show="issueType === 'employee' && !empId" class="grid gap-4 sm:grid-cols-2">
                     <div>
                         <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('أو مستخدم مسجل بالنظام') }}</label>
-                        <select name="holder_user_id" class="dms-select">
+                        <select name="holder_user_id" class="dms-select"
+                                data-quick-add-url="{{ route('lookup.quick_user') }}"
+                                data-quick-add-field="name"
+                                data-quick-add-label="{{ __('إضافة مستخدم جديد...') }}"
+                                data-quick-add-placeholder="{{ __('اكتب اسم المستخدم الجديد...') }}"
+                                data-quick-add-sync="dms_user">
                             <option value="">{{ __('اختياري') }}</option>
                             @foreach ($users as $u)
                                 <option value="{{ $u->id }}">{{ $u->name }}</option>
@@ -488,7 +493,7 @@
                     </div>
                     <div>
                         <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('أو اسم مستلم العهدة يدوياً') }}</label>
-                        <input type="text" name="holder_name" x-model="customName" maxlength="150" placeholder="{{ __('اسم الموظف / المستلم') }}" class="dms-input">
+                        <input type="text" name="holder_name" maxlength="150" placeholder="{{ __('اسم الموظف / المستلم') }}" class="dms-input">
                     </div>
                 </div>
 

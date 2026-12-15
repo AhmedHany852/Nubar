@@ -12,6 +12,7 @@ use App\Models\TreasuryLine;
 use App\Models\TreasuryOption;
 use App\Models\TreasurySheet;
 use App\Models\User;
+use App\Services\UserDirectoryRegistrar;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -220,12 +221,14 @@ class TreasuryCustodyController extends Controller
                 $holderUserId = $holderUser->id;
             } elseif (filled($data['holder_name'] ?? null)) {
                 $holderName = trim((string) $data['holder_name']);
+                $linkedUser = app(UserDirectoryRegistrar::class)->ensureByName($holderName);
                 $employee = HrEmployee::with('department')
                     ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($holderName, 'UTF-8')])
                     ->first();
                 if (!$employee) {
                     $nextCode = 'EMP-' . str_pad((string) ((int) HrEmployee::withTrashed()->max('id') + 1), 4, '0', STR_PAD_LEFT);
                     $employee = HrEmployee::create([
+                        'user_id'       => $linkedUser?->id,
                         'employee_code' => $nextCode,
                         'name'          => $holderName,
                         'job_title'     => __('موظف'),
@@ -235,9 +238,11 @@ class TreasuryCustodyController extends Controller
                         'created_by'    => $request->user()->id,
                     ]);
                     ActivityLog::record('hr_employee_created', $employee);
+                } elseif ($linkedUser && !$employee->user_id) {
+                    $employee->update(['user_id' => $linkedUser->id]);
                 }
                 $holderName = $employee->name;
-                $holderUserId = $employee->user_id;
+                $holderUserId = $employee->user_id ?: $linkedUser?->id;
             } else {
                 throw ValidationException::withMessages([
                     'employee_id' => [__('يجب اختيار الموظف أو كتابة اسم مستلم العهدة.')],
@@ -500,13 +505,14 @@ class TreasuryCustodyController extends Controller
         return back()->with('success', __('تم حذف العهدة وقيودها المرتبطة'));
     }
 
-    public function quickEmployee(Request $request)
+    public function quickEmployee(Request $request, UserDirectoryRegistrar $registrar)
     {
         $data = $request->validate([
             'name' => 'required|string|max:150',
         ]);
 
         $name = trim($data['name']);
+        $linkedUser = $registrar->ensureByName($name);
         $emp = HrEmployee::withTrashed()
             ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name, 'UTF-8')])
             ->first();
@@ -518,6 +524,7 @@ class TreasuryCustodyController extends Controller
         if (!$emp) {
             $nextCode = 'EMP-' . str_pad((string) ((int) HrEmployee::withTrashed()->max('id') + 1), 4, '0', STR_PAD_LEFT);
             $emp = HrEmployee::create([
+                'user_id'       => $linkedUser?->id,
                 'employee_code' => $nextCode,
                 'name'          => $name,
                 'job_title'     => __('موظف'),
@@ -527,6 +534,8 @@ class TreasuryCustodyController extends Controller
                 'created_by'    => $request->user()->id,
             ]);
             ActivityLog::record('hr_employee_created', $emp);
+        } elseif ($linkedUser && !$emp->user_id) {
+            $emp->update(['user_id' => $linkedUser->id]);
         }
 
         return response()->json([
