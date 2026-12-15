@@ -304,7 +304,12 @@
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('القسم') }}</label>
-                    <select name="department_id" x-model="f.department_id" class="dms-select">
+                    <select name="department_id" x-model="f.department_id" class="dms-select"
+                            data-quick-add-url="{{ route('hr.departments.store') }}"
+                            data-quick-add-field="name"
+                            data-quick-add-label="{{ __('إضافة قسم جديد...') }}"
+                            data-quick-add-placeholder="{{ __('اكتب اسم القسم الجديد...') }}"
+                            data-quick-add-sync="hr_department">
                         <option value="">{{ __('بدون قسم') }}</option>
                         @foreach ($departments as $dept)
                             <option value="{{ $dept->id }}">{{ $dept->display_name }}</option>

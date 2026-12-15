@@ -126,6 +126,22 @@ class TreasuryController extends Controller
             ->sort()
             ->values();
 
+        $departments = TreasuryOption::active()
+            ->where('category', 'department')
+            ->pluck('label')
+            ->merge(
+                TreasuryLine::query()
+                    ->whereNotNull('department')
+                    ->where('department', '!=', '')
+                    ->distinct()
+                    ->pluck('department')
+            )
+            ->map(fn ($s) => trim((string) $s))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
         $openCustodiesTotal = $activeSheet
             ? (float) TreasuryCustody::where('source_sheet_id', $activeSheet->id)->where('remaining_amount', '>', 0)->sum('remaining_amount')
             : 0.0;
@@ -139,6 +155,7 @@ class TreasuryController extends Controller
             'options'            => $validator->activeOptionsByCategory(),
             'sectors'            => $sectors,
             'managements'        => $managements,
+            'departments'        => $departments,
             'invoiceStats'       => $invoiceStats,
             'totalIn'            => $totalIn,
             'totalOut'           => $totalOut,
@@ -146,6 +163,39 @@ class TreasuryController extends Controller
             'netBalance'         => $netBalance,
             'openCustodiesTotal' => $openCustodiesTotal,
             'allowedExtensions'  => implode(',', array_map(fn ($e) => '.' . $e, TreasuryAttachment::ALLOWED_EXTENSIONS)),
+        ]);
+    }
+
+    public function quickOption(Request $request)
+    {
+        $data = $request->validate([
+            'category' => ['required', Rule::in(array_keys(TreasuryOption::CATEGORIES))],
+            'label'    => 'required|string|max:150',
+        ]);
+
+        $label = trim($data['label']);
+        $opt = TreasuryOption::where('category', $data['category'])
+            ->where('label', $label)
+            ->first();
+
+        if ($opt) {
+            if (!$opt->is_active) {
+                $opt->update(['is_active' => true]);
+            }
+        } else {
+            $opt = TreasuryOption::create([
+                'category'   => $data['category'],
+                'label'      => $label,
+                'sort_order' => 0,
+                'is_active'  => true,
+            ]);
+            ActivityLog::record('treasury_option_saved', $opt, ['label' => $opt->label]);
+        }
+
+        return response()->json([
+            'id'        => $opt->id,
+            'label'     => $opt->display_label,
+            'raw_label' => $opt->label,
         ]);
     }
 

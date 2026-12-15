@@ -36,7 +36,13 @@ class TreasuryCustodyController extends Controller
         $holderTypeFilter = (string) $request->query('holder_type', '');
         $sheetFilter = $request->query('source_sheet_id');
         $search = trim((string) $request->query('q', ''));
-        $tab = (string) $request->query('tab', 'custodies');
+        $tab = (string) $request->query('tab', 'all');
+        if ($tab === 'custodies') {
+            $tab = 'all';
+        }
+        if (!in_array($tab, ['all', 'open', 'settled', 'balances'], true)) {
+            $tab = 'all';
+        }
 
         $query = TreasuryCustody::query()
             ->with(['sourceSheet', 'targetSheet', 'employee.department', 'holderUser', 'settlements.targetSheet', 'settlements.creator'])
@@ -44,6 +50,8 @@ class TreasuryCustodyController extends Controller
             ->when($sheetFilter, fn ($q) => $q->where(function ($w) use ($sheetFilter) {
                 $w->where('source_sheet_id', $sheetFilter)->orWhere('target_sheet_id', $sheetFilter);
             }))
+            ->when($tab === 'open', fn ($q) => $q->where('remaining_amount', '>', 0))
+            ->when($tab === 'settled', fn ($q) => $q->where('remaining_amount', '<=', 0))
             ->when($statusFilter === 'active', fn ($q) => $q->where('remaining_amount', '>', 0))
             ->when(in_array($statusFilter, [TreasuryCustody::STATUS_OPEN, TreasuryCustody::STATUS_PARTIAL, TreasuryCustody::STATUS_SETTLED], true), fn ($q) => $q->where('status', $statusFilter))
             ->when($search !== '', function ($q) use ($search) {
@@ -64,15 +72,21 @@ class TreasuryCustodyController extends Controller
 
         $allForStats = TreasuryCustody::with(['sourceSheet', 'targetSheet', 'employee'])->get();
 
-        $kpis = [
-            'active_count'            => $allForStats->where('remaining_amount', '>', 0)->count(),
-            'active_total'            => (float) $allForStats->where('remaining_amount', '>', 0)->sum('remaining_amount'),
-            'sub_treasuries_remaining'=> (float) $allForStats->where('holder_type', TreasuryCustody::HOLDER_SHEET)->sum('remaining_amount'),
-            'employees_remaining'     => (float) $allForStats->where('holder_type', TreasuryCustody::HOLDER_EMPLOYEE)->sum('remaining_amount'),
-            'settled_total'           => (float) $allForStats->sum('settled_expenses_amount') + (float) $allForStats->sum('returned_cash_amount'),
+        $toSettlePayload = static fn (TreasuryCustody $c): array => [
+            'id'              => $c->id,
+            'code'            => $c->custody_code,
+            'holder'          => $c->display_holder_name,
+            'holder_type'     => $c->holder_type,
+            'source_sheet_id' => $c->source_sheet_id,
+            'source_sheet'    => $c->sourceSheet?->display_title,
+            'issued'          => number_format((float) $c->issued_amount, 2),
+            'settled'         => number_format((float) $c->settled_expenses_amount + (float) $c->returned_cash_amount, 2),
+            'remaining'       => round((float) $c->remaining_amount, 2),
+            'remaining_fmt'   => number_format((float) $c->remaining_amount, 2),
+            'action'          => route('treasury.custodies.settle', $c),
         ];
 
-        $balancesSummary = $allForStats
+        $allBalances = $allForStats
             ->groupBy(function (TreasuryCustody $c) {
                 if ($c->holder_type === TreasuryCustody::HOLDER_SHEET && $c->target_sheet_id) {
                     return 'sheet:' . $c->target_sheet_id;
@@ -85,20 +99,48 @@ class TreasuryCustodyController extends Controller
                 }
                 return 'name:' . mb_strtolower(trim($c->holder_name), 'UTF-8');
             })
-            ->map(function ($group) {
+            ->map(function ($group) use ($toSettlePayload) {
                 /** @var TreasuryCustody $first */
                 $first = $group->first();
+                $openItems = $group->filter(fn (TreasuryCustody $c) => (float) $c->remaining_amount > 0)->sortByDesc('id')->values();
+                $totalExpenses = (float) $group->sum('settled_expenses_amount');
+                $totalReturned = (float) $group->sum('returned_cash_amount');
+
                 return (object) [
                     'holder_type'       => $first->holder_type,
                     'holder_name'       => $first->display_holder_name,
                     'custodies_count'   => $group->count(),
-                    'open_count'        => $group->where('remaining_amount', '>', 0)->count(),
+                    'open_count'        => $openItems->count(),
+                    'settled_count'     => $group->count() - $openItems->count(),
                     'total_issued'      => (float) $group->sum('issued_amount'),
-                    'total_expenses'    => (float) $group->sum('settled_expenses_amount'),
-                    'total_returned'    => (float) $group->sum('returned_cash_amount'),
+                    'total_expenses'    => $totalExpenses,
+                    'total_returned'    => $totalReturned,
+                    'total_settled'     => $totalExpenses + $totalReturned,
                     'remaining_balance' => (float) $group->sum('remaining_amount'),
+                    'first_open'        => $openItems->isNotEmpty() ? $toSettlePayload($openItems->first()) : null,
                 ];
             })
+            ->sortByDesc('remaining_balance')
+            ->values();
+
+        $activeHolders = $allBalances->filter(fn ($row) => $row->remaining_balance > 0)->values();
+
+        $kpis = [
+            'active_count'   => $allForStats->where('remaining_amount', '>', 0)->count(),
+            'active_total'   => (float) $allForStats->where('remaining_amount', '>', 0)->sum('remaining_amount'),
+            'holders_count'  => $activeHolders->count(),
+            'settled_count'  => $allForStats->where('remaining_amount', '<=', 0)->count(),
+            'settled_total'  => (float) $allForStats->sum('settled_expenses_amount') + (float) $allForStats->sum('returned_cash_amount'),
+        ];
+
+        $tabCounts = [
+            'all'      => $allForStats->count(),
+            'open'     => $kpis['active_count'],
+            'settled'  => $kpis['settled_count'],
+            'balances' => $allBalances->count(),
+        ];
+
+        $balancesSummary = $allBalances
             ->filter(function ($row) use ($holderTypeFilter, $search) {
                 if ($holderTypeFilter !== '' && $row->holder_type !== $holderTypeFilter) {
                     return false;
@@ -108,26 +150,13 @@ class TreasuryCustodyController extends Controller
                 }
                 return true;
             })
-            ->sortByDesc('remaining_balance')
             ->values();
 
         $openCustodyOptions = $allForStats
             ->filter(fn (TreasuryCustody $c) => (float) $c->remaining_amount > 0)
             ->sortByDesc('id')
             ->values()
-            ->map(fn (TreasuryCustody $c) => [
-                'id'              => $c->id,
-                'code'            => $c->custody_code,
-                'holder'          => $c->display_holder_name,
-                'holder_type'     => $c->holder_type,
-                'source_sheet_id' => $c->source_sheet_id,
-                'source_sheet'    => $c->sourceSheet?->display_title,
-                'issued'          => number_format((float) $c->issued_amount, 2),
-                'settled'         => number_format((float) $c->settled_expenses_amount + (float) $c->returned_cash_amount, 2),
-                'remaining'       => round((float) $c->remaining_amount, 2),
-                'remaining_fmt'   => number_format((float) $c->remaining_amount, 2),
-                'action'          => route('treasury.custodies.settle', $c),
-            ]);
+            ->map($toSettlePayload);
 
         return view('treasury.custodies', [
             'sheets'             => $sheets,
@@ -137,7 +166,9 @@ class TreasuryCustodyController extends Controller
             'users'              => $users,
             'custodies'          => $custodies,
             'openCustodyOptions' => $openCustodyOptions,
+            'activeHolders'      => $activeHolders,
             'kpis'               => $kpis,
+            'tabCounts'          => $tabCounts,
             'balancesSummary'    => $balancesSummary,
             'tab'                => $tab,
             'statusFilter'       => $statusFilter,
@@ -450,6 +481,64 @@ class TreasuryCustodyController extends Controller
         });
 
         return back()->with('success', __('تم حذف العهدة وقيودها المرتبطة'));
+    }
+
+    public function quickEmployee(Request $request)
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:150',
+        ]);
+
+        $name = trim($data['name']);
+        $emp = HrEmployee::where('name', $name)->first();
+
+        if (!$emp) {
+            $nextCode = 'EMP-' . str_pad((string) ((int) HrEmployee::withTrashed()->max('id') + 1), 4, '0', STR_PAD_LEFT);
+            $emp = HrEmployee::create([
+                'employee_code' => $nextCode,
+                'name'          => $name,
+                'job_title'     => __('موظف'),
+                'hire_date'     => now()->toDateString(),
+                'contract_type' => 'full_time',
+                'status'        => 'active',
+                'created_by'    => $request->user()->id,
+            ]);
+            ActivityLog::record('hr_employee_created', $emp);
+        }
+
+        return response()->json([
+            'id'    => $emp->id,
+            'label' => $emp->display_name . ($emp->employee_code ? ' (' . $emp->employee_code . ')' : ''),
+        ]);
+    }
+
+    public function quickSheet(Request $request)
+    {
+        $data = $request->validate([
+            'title'      => 'required|string|max:150',
+            'sheet_type' => ['nullable', Rule::in([TreasurySheet::TYPE_MAIN, TreasurySheet::TYPE_SUB])],
+        ]);
+
+        $title = trim($data['title']);
+        $type = $data['sheet_type'] ?? TreasurySheet::TYPE_SUB;
+        $sheet = TreasurySheet::where('title', $title)->first();
+
+        if (!$sheet) {
+            $sheet = TreasurySheet::create([
+                'title'           => $title,
+                'sheet_type'      => $type,
+                'opening_balance' => 0,
+                'currency'        => 'EGP',
+                'status'          => 'open',
+                'created_by'      => $request->user()->id,
+            ]);
+            ActivityLog::record('treasury_option_saved', $sheet);
+        }
+
+        return response()->json([
+            'id'    => $sheet->id,
+            'label' => $sheet->display_title . ' (' . $sheet->typeLabel() . ')',
+        ]);
     }
 
     private function createLedgerLine(array $payload): TreasuryLine

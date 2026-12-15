@@ -144,7 +144,12 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('العميل / الحساب') }}</label>
-                        <select name="account_id" class="dms-select">
+                        <select name="account_id" class="dms-select"
+                                data-quick-add-url="{{ route('crm.accounts.quick') }}"
+                                data-quick-add-field="name"
+                                data-quick-add-label="{{ __('إضافة عميل جديد...') }}"
+                                data-quick-add-placeholder="{{ __('اكتب اسم العميل الجديد...') }}"
+                                data-quick-add-sync="crm_account">
                             <option value="">{{ __('بدون') }}</option>
                             @foreach ($accounts as $acc)
                                 <option value="{{ $acc->id }}">{{ $acc->display_name }}</option>

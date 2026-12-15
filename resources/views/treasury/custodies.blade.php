@@ -50,7 +50,7 @@
         <div class="min-w-0">
             <h1 class="text-xl font-bold text-slate-900">{{ __('العُهد والتسويات') }}</h1>
             <p class="mt-0.5 text-xs text-slate-500">
-                {{ __('صرف العُهد من الخزنة الرئيسية أو الخزن الفرعية للخزن الفرعية والموظفين، ومتابعة التسويات الجزئية والرصيد المتبقي.') }}
+                {{ __('متابعة رصيد كل شخص معاه عهدة، والعُهد اللي اتسوّت واللي لسه مفتوحة.') }}
             </p>
         </div>
 
@@ -66,12 +66,6 @@
                     <span class="rounded bg-emerald-200/80 px-1.5 py-0.5 text-[10px] font-bold tabular-nums">{{ $openCustodyOptions->count() }}</span>
                 </button>
             @endif
-            @if ($mainSheets->isNotEmpty() && $subSheets->isNotEmpty())
-                <button type="button" @click="openIssue('sheet', @js($mainSheets->first()->id), @js($subSheets->first()->id), '', @js(__('تمويل خزنة فرعية')))"
-                        class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap shrink-0">
-                    <span>🔁 {{ __('تمويل خزنة فرعية') }}</span>
-                </button>
-            @endif
             <a href="{{ route('treasury.index') }}"
                class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0">
                 <span>📒 {{ __('يومية الخزنة') }}</span>
@@ -79,145 +73,201 @@
         </div>
     </div>
 
-    {{-- KPI Summary Cards --}}
-    <div class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+    {{-- Simple 3 KPI Summary Cards --}}
+    <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
             <div class="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
-                <span>{{ __('إجمالي العُهد الجارية') }}</span>
-                <span class="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 tabular-nums">{{ $kpis['active_count'] }}</span>
+                <span>{{ __('إجمالي العُهد اللي لسه مفتوحة') }}</span>
+                <span class="rounded bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 tabular-nums">{{ $kpis['active_count'] }}</span>
             </div>
-            <div class="mt-1.5 text-lg font-bold text-slate-900 tabular-nums">{{ number_format($kpis['active_total'], 2) }}</div>
+            <div class="mt-1.5 text-xl font-bold text-rose-700 tabular-nums">{{ number_format($kpis['active_total'], 2) }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-            <div class="text-xs font-medium text-slate-500">{{ __('متبقي على الخزن الفرعية') }}</div>
-            <div class="mt-1.5 text-lg font-bold text-sky-700 tabular-nums">{{ number_format($kpis['sub_treasuries_remaining'], 2) }}</div>
+            <div class="text-xs font-medium text-slate-500">{{ __('أشخاص / جهات معاهم عُهد') }}</div>
+            <div class="mt-1.5 text-xl font-bold text-slate-900 tabular-nums">{{ $kpis['holders_count'] }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-            <div class="text-xs font-medium text-slate-500">{{ __('متبقي في ذمة الموظفين') }}</div>
-            <div class="mt-1.5 text-lg font-bold text-rose-700 tabular-nums">{{ number_format($kpis['employees_remaining'], 2) }}</div>
-        </div>
-        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-            <div class="text-xs font-medium text-slate-500">{{ __('إجمالي المُسوّى والمرتجع') }}</div>
-            <div class="mt-1.5 text-lg font-bold text-emerald-700 tabular-nums">{{ number_format($kpis['settled_total'], 2) }}</div>
+            <div class="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
+                <span>{{ __('إجمالي اللي اتسوّى واترد') }}</span>
+                <span class="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 tabular-nums">{{ $kpis['settled_count'] }}</span>
+            </div>
+            <div class="mt-1.5 text-xl font-bold text-emerald-700 tabular-nums">{{ number_format($kpis['settled_total'], 2) }}</div>
         </div>
     </div>
 
-    {{-- Tabs & Filters --}}
-    <div class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
-        <div class="flex flex-wrap items-center gap-1.5 rounded-lg bg-slate-100 p-1">
-            <a href="{{ route('treasury.custodies.index', array_merge(request()->except('tab', 'page'), ['tab' => 'custodies'])) }}"
-               class="rounded-md px-3 py-1.5 text-xs font-semibold transition {{ $tab !== 'balances' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
-                🧾 {{ __('سجل العُهد') }}
+    {{-- Active Holders Quick Balance Strip --}}
+    @if ($tab !== 'balances' && $activeHolders->isNotEmpty())
+        <div class="mb-5 rounded-xl border border-slate-200 bg-white p-4">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <h2 class="text-sm font-bold text-slate-900">{{ __('رصيد كل شخص معاه عهدة حالياً') }}</h2>
+                    <span class="rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700 tabular-nums">{{ $activeHolders->count() }}</span>
+                </div>
+                <a href="{{ route('treasury.custodies.index', ['tab' => 'balances']) }}"
+                   class="text-xs font-semibold text-brand hover:underline">
+                    {{ __('عرض جدول الأرصدة بالكامل') }} ←
+                </a>
+            </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                @foreach ($activeHolders->take(8) as $holder)
+                    <div class="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3 transition hover:border-slate-300">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <a href="{{ route('treasury.custodies.index', ['tab' => 'all', 'q' => $holder->holder_name]) }}"
+                                   class="block truncate text-sm font-bold text-slate-900 hover:text-brand hover:underline"
+                                   title="{{ $holder->holder_name }}">
+                                    {{ $holder->holder_name }}
+                                </a>
+                                <span class="mt-0.5 inline-block text-[11px] text-slate-500">
+                                    {{ $holder->holder_type === 'sheet' ? __('خزنة فرعية') : __('موظف') }} · {{ $holder->open_count }} {{ __('عهدة مفتوحة') }}
+                                </span>
+                            </div>
+                            @if ($holder->first_open)
+                                <button type="button"
+                                        @click="openSettle(@js($holder->first_open), {{ $holder->open_count > 1 ? 'true' : 'false' }})"
+                                        class="btn-brand shrink-0 rounded-md px-2.5 py-1 text-[11px] font-semibold">
+                                    {{ __('تسوية') }}
+                                </button>
+                            @endif
+                        </div>
+                        <div class="mt-3 flex items-baseline justify-between border-t border-slate-200/80 pt-2">
+                            <span class="text-[11px] text-slate-500">{{ __('المتبقي عليه') }}</span>
+                            <span class="text-base font-bold text-rose-700 tabular-nums">{{ number_format($holder->remaining_balance, 2) }}</span>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
+    {{-- Simple 1-Click Tabs & Clean Search --}}
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3">
+        <div class="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+            <a href="{{ route('treasury.custodies.index', array_merge(request()->except('tab', 'status', 'page'), ['tab' => 'all'])) }}"
+               class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition {{ $tab === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
+                <span>📋 {{ __('الكل') }}</span>
+                <span class="rounded bg-slate-200/80 px-1.5 py-0.2 text-[10px] font-bold text-slate-700 tabular-nums">{{ $tabCounts['all'] }}</span>
             </a>
-            <a href="{{ route('treasury.custodies.index', array_merge(request()->except('tab', 'page'), ['tab' => 'balances'])) }}"
-               class="rounded-md px-3 py-1.5 text-xs font-semibold transition {{ $tab === 'balances' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
-                📊 {{ __('أرصدة الموظفين والخزن الفرعية') }}
+            <a href="{{ route('treasury.custodies.index', array_merge(request()->except('tab', 'status', 'page'), ['tab' => 'open'])) }}"
+               class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition {{ $tab === 'open' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
+                <span>⏳ {{ __('لسه ماتسوّتش') }}</span>
+                <span class="rounded bg-amber-100 px-1.5 py-0.2 text-[10px] font-bold text-amber-800 tabular-nums">{{ $tabCounts['open'] }}</span>
+            </a>
+            <a href="{{ route('treasury.custodies.index', array_merge(request()->except('tab', 'status', 'page'), ['tab' => 'settled'])) }}"
+               class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition {{ $tab === 'settled' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
+                <span>✅ {{ __('اتسوّت') }}</span>
+                <span class="rounded bg-emerald-100 px-1.5 py-0.2 text-[10px] font-bold text-emerald-800 tabular-nums">{{ $tabCounts['settled'] }}</span>
+            </a>
+            <a href="{{ route('treasury.custodies.index', array_merge(request()->except('tab', 'status', 'page'), ['tab' => 'balances'])) }}"
+               class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition {{ $tab === 'balances' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
+                <span>👤 {{ __('أرصدة الأشخاص') }}</span>
+                <span class="rounded bg-slate-200/80 px-1.5 py-0.2 text-[10px] font-bold text-slate-700 tabular-nums">{{ $tabCounts['balances'] }}</span>
             </a>
         </div>
 
         <form method="GET" action="{{ route('treasury.custodies.index') }}" class="flex flex-wrap items-center gap-2">
             <input type="hidden" name="tab" value="{{ $tab }}">
-            <input type="search" name="q" value="{{ $search }}" placeholder="{{ __('بحث بالاسم، الكود، البيان...') }}"
-                   class="dms-input h-9 w-48 text-xs">
-            <select name="holder_type" class="dms-select h-9 w-auto min-w-[130px] text-xs">
-                <option value="">{{ __('كل الجهات') }}</option>
-                <option value="employee" @selected($holderTypeFilter === 'employee')>{{ __('عُهد الموظفين') }}</option>
-                <option value="sheet" @selected($holderTypeFilter === 'sheet')>{{ __('عُهد الخزن الفرعية') }}</option>
-            </select>
-            @if ($tab !== 'balances')
-                <select name="source_sheet_id" class="dms-select h-9 w-auto min-w-[150px] text-xs">
+            <input type="search" name="q" value="{{ $search }}" placeholder="{{ __('ابحث بالاسم أو الكود...') }}"
+                   class="dms-input h-9 w-52 text-xs">
+            @if ($tab !== 'balances' && $sheets->count() > 1)
+                <select name="source_sheet_id" class="dms-select h-9 w-auto min-w-[140px] text-xs">
                     <option value="">{{ __('كل الخزن') }}</option>
                     @foreach ($sheets as $sh)
                         <option value="{{ $sh->id }}" @selected((string) $sheetFilter === (string) $sh->id)>{{ $sh->display_title }}</option>
                     @endforeach
                 </select>
-                <select name="status" class="dms-select h-9 w-auto min-w-[130px] text-xs">
-                    <option value="">{{ __('كل الحالات') }}</option>
-                    <option value="active" @selected($statusFilter === 'active')>{{ __('عليها متبقي') }}</option>
-                    <option value="open" @selected($statusFilter === 'open')>{{ __('مفتوحة') }}</option>
-                    <option value="partial" @selected($statusFilter === 'partial')>{{ __('مسوّاة جزئياً') }}</option>
-                    <option value="settled" @selected($statusFilter === 'settled')>{{ __('مسوّاة بالكامل') }}</option>
-                </select>
             @endif
-            <button class="btn-brand h-9 rounded-lg px-3.5 text-xs font-semibold">{{ __('تصفية') }}</button>
-            <a href="{{ route('treasury.custodies.index', ['tab' => $tab]) }}"
-               class="inline-flex h-9 items-center rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 hover:bg-slate-50">
-                {{ __('إعادة ضبط') }}
-            </a>
+            <button class="btn-brand h-9 rounded-lg px-3.5 text-xs font-semibold">{{ __('بحث') }}</button>
+            @if ($search !== '' || $sheetFilter || $holderTypeFilter !== '' || $statusFilter !== '')
+                <a href="{{ route('treasury.custodies.index', ['tab' => $tab]) }}"
+                   class="inline-flex h-9 items-center rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 hover:bg-slate-50">
+                    {{ __('مسح') }}
+                </a>
+            @endif
         </form>
     </div>
 
     @if ($tab === 'balances')
-        {{-- Aggregated Balances Tab --}}
+        {{-- Person & Sub-Sheet Balances Table --}}
         <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table class="w-full whitespace-nowrap text-xs">
                 <thead class="border-b border-slate-200 bg-slate-50/90 text-[11px] font-semibold text-slate-500">
                     <tr>
                         <th class="px-4 py-3 text-start">#</th>
-                        <th class="px-4 py-3 text-start">{{ __('الجهة / المستلم') }}</th>
-                        <th class="px-4 py-3 text-start">{{ __('النوع') }}</th>
-                        <th class="px-4 py-3 text-center">{{ __('عدد العُهد') }}</th>
-                        <th class="px-4 py-3 text-center">{{ __('الجارية') }}</th>
+                        <th class="px-4 py-3 text-start">{{ __('الشخص / الجهة') }}</th>
+                        <th class="px-4 py-3 text-center">{{ __('العُهد (مفتوحة / الكل)') }}</th>
                         <th class="px-4 py-3 text-end">{{ __('إجمالي المنصرف له') }}</th>
-                        <th class="px-4 py-3 text-end">{{ __('إجمالي الفواتير المسوّاة') }}</th>
-                        <th class="px-4 py-3 text-end">{{ __('إجمالي المرتجع نقداً') }}</th>
+                        <th class="px-4 py-3 text-end">{{ __('اللي اتسوّى واترد') }}</th>
                         <th class="px-4 py-3 text-end">{{ __('الرصيد المتبقي عليه') }}</th>
+                        <th class="px-4 py-3 text-center">{{ __('الحالة') }}</th>
+                        <th class="px-4 py-3 text-end">{{ __('إجراء') }}</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($balancesSummary as $row)
                         <tr class="hover:bg-slate-50/80">
                             <td class="px-4 py-3 text-slate-400 tabular-nums">{{ $loop->iteration }}</td>
-                            <td class="px-4 py-3 font-bold text-slate-900">
-                                <a href="{{ route('treasury.custodies.index', ['q' => $row->holder_name]) }}" class="hover:text-brand hover:underline">
+                            <td class="px-4 py-3">
+                                <a href="{{ route('treasury.custodies.index', ['tab' => 'all', 'q' => $row->holder_name]) }}" class="font-bold text-slate-900 hover:text-brand hover:underline">
                                     {{ $row->holder_name }}
                                 </a>
-                            </td>
-                            <td class="px-4 py-3">
-                                @if ($row->holder_type === 'sheet')
-                                    <span class="rounded bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">{{ __('خزنة فرعية') }}</span>
-                                @else
-                                    <span class="rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">{{ __('موظف') }}</span>
-                                @endif
-                            </td>
-                            <td class="px-4 py-3 text-center tabular-nums text-slate-600">{{ $row->custodies_count }}</td>
-                            <td class="px-4 py-3 text-center tabular-nums">
-                                <span class="rounded px-1.5 py-0.5 text-[11px] font-bold {{ $row->open_count > 0 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-500' }}">
-                                    {{ $row->open_count }}
+                                <span class="ms-1.5 rounded px-1.5 py-0.5 text-[10px] font-semibold {{ $row->holder_type === 'sheet' ? 'bg-sky-50 text-sky-700' : 'bg-indigo-50 text-indigo-700' }}">
+                                    {{ $row->holder_type === 'sheet' ? __('خزنة فرعية') : __('موظف') }}
                                 </span>
                             </td>
+                            <td class="px-4 py-3 text-center tabular-nums">
+                                <span class="font-bold {{ $row->open_count > 0 ? 'text-amber-700' : 'text-slate-400' }}">{{ $row->open_count }}</span>
+                                <span class="text-slate-400">/ {{ $row->custodies_count }}</span>
+                            </td>
                             <td class="px-4 py-3 text-end font-semibold text-slate-800 tabular-nums">{{ number_format($row->total_issued, 2) }}</td>
-                            <td class="px-4 py-3 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format($row->total_expenses, 2) }}</td>
-                            <td class="px-4 py-3 text-end font-semibold text-sky-700 tabular-nums">{{ number_format($row->total_returned, 2) }}</td>
+                            <td class="px-4 py-3 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format($row->total_settled, 2) }}</td>
                             <td class="px-4 py-3 text-end font-bold tabular-nums {{ $row->remaining_balance > 0 ? 'text-rose-700' : 'text-emerald-700' }}">
                                 {{ number_format($row->remaining_balance, 2) }}
+                            </td>
+                            <td class="px-4 py-3 text-center">
+                                @if ($row->remaining_balance > 0)
+                                    <span class="inline-flex rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">{{ __('عليه رصيد') }}</span>
+                                @else
+                                    <span class="inline-flex rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{{ __('خالص') }}</span>
+                                @endif
+                            </td>
+                            <td class="px-4 py-3 text-end">
+                                <div class="inline-flex items-center gap-1.5">
+                                    @if ($row->first_open)
+                                        <button type="button"
+                                                @click="openSettle(@js($row->first_open), {{ $row->open_count > 1 ? 'true' : 'false' }})"
+                                                class="btn-brand rounded-md px-2.5 py-1 text-[11px] font-semibold">
+                                            {{ __('تسوية') }}
+                                        </button>
+                                    @endif
+                                    <a href="{{ route('treasury.custodies.index', ['tab' => 'all', 'q' => $row->holder_name]) }}"
+                                       class="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">
+                                        {{ __('عُهده') }}
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="px-4 py-12 text-center text-xs text-slate-400">{{ __('لا توجد عُهد مسجلة بعد.') }}</td>
+                            <td colspan="8" class="px-4 py-12 text-center text-xs text-slate-400">{{ __('لا توجد عُهد مسجلة بعد.') }}</td>
                         </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
     @else
-        {{-- Custodies Ledger Tab --}}
+        {{-- Clean Open + Settled Custodies Table --}}
         <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table class="w-full whitespace-nowrap text-xs">
                 <thead class="border-b border-slate-200 bg-slate-50/90 text-[11px] font-semibold text-slate-500">
                     <tr>
-                        <th class="px-3 py-3 text-start">{{ __('الكود') }}</th>
-                        <th class="px-3 py-3 text-start">{{ __('التاريخ') }}</th>
-                        <th class="px-3 py-3 text-start">{{ __('المستلم') }}</th>
-                        <th class="px-3 py-3 text-start">{{ __('من خزنة') }}</th>
-                        <th class="px-3 py-3 text-start">{{ __('الغرض / البيان') }}</th>
-                        <th class="px-3 py-3 text-end">{{ __('مبلغ العهدة') }}</th>
-                        <th class="px-3 py-3 text-end">{{ __('تسوية فواتير') }}</th>
-                        <th class="px-3 py-3 text-end">{{ __('مرتجع نقدي') }}</th>
-                        <th class="px-3 py-3 text-end">{{ __('المتبقي عليه') }}</th>
-                        <th class="px-3 py-3 text-center">{{ __('الحالة') }}</th>
-                        <th class="px-3 py-3 text-end">{{ __('إجراءات') }}</th>
+                        <th class="px-4 py-3 text-start">{{ __('الشخص / الجهة') }}</th>
+                        <th class="px-4 py-3 text-start">{{ __('من خزنة / البيان') }}</th>
+                        <th class="px-4 py-3 text-end">{{ __('مبلغ العهدة') }}</th>
+                        <th class="px-4 py-3 text-end">{{ __('المُسوّى') }}</th>
+                        <th class="px-4 py-3 text-end">{{ __('المتبقي عليه') }}</th>
+                        <th class="px-4 py-3 text-center">{{ __('الحالة') }}</th>
+                        <th class="px-4 py-3 text-end">{{ __('إجراء') }}</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -239,6 +289,8 @@
                                 'creator'    => $s->creator?->name,
                             ])->values();
 
+                            $settledCombined = (float) $c->settled_expenses_amount + (float) $c->returned_cash_amount;
+
                             $settlePayload = [
                                 'id'              => $c->id,
                                 'code'            => $c->custody_code,
@@ -247,7 +299,7 @@
                                 'source_sheet_id' => $c->source_sheet_id,
                                 'source_sheet'    => $c->sourceSheet?->display_title,
                                 'issued'          => number_format((float) $c->issued_amount, 2),
-                                'settled'         => number_format((float) $c->settled_expenses_amount + (float) $c->returned_cash_amount, 2),
+                                'settled'         => number_format($settledCombined, 2),
                                 'remaining'       => round((float) $c->remaining_amount, 2),
                                 'remaining_fmt'   => number_format((float) $c->remaining_amount, 2),
                                 'action'          => route('treasury.custodies.settle', $c),
@@ -266,61 +318,56 @@
                                 'items'        => $settlementsPayload,
                             ];
                         @endphp
-                        <tr class="hover:bg-slate-50/80">
-                            <td class="px-3 py-2.5 font-mono font-bold text-slate-800">{{ $c->custody_code }}</td>
-                            <td class="px-3 py-2.5 tabular-nums text-slate-600">{{ $c->issued_date?->format('Y-m-d') }}</td>
-                            <td class="px-3 py-2.5">
+                        <tr class="hover:bg-slate-50/80 {{ $c->status === 'settled' ? 'bg-slate-50/30' : '' }}">
+                            <td class="px-4 py-3">
                                 <div class="flex items-center gap-1.5">
-                                    <span class="rounded px-1.5 py-0.5 text-[10px] font-bold {{ $c->holder_type === 'sheet' ? 'bg-sky-50 text-sky-700' : 'bg-indigo-50 text-indigo-700' }}">
+                                    <span class="font-bold text-slate-900">{{ $c->display_holder_name }}</span>
+                                    <span class="rounded px-1.5 py-0.5 text-[10px] font-semibold {{ $c->holder_type === 'sheet' ? 'bg-sky-50 text-sky-700' : 'bg-indigo-50 text-indigo-700' }}">
                                         {{ $c->holder_type === 'sheet' ? __('خزنة فرعية') : __('موظف') }}
                                     </span>
-                                    <span class="font-semibold text-slate-900">{{ $c->display_holder_name }}</span>
+                                </div>
+                                <div class="mt-0.5 text-[11px] text-slate-400 tabular-nums">
+                                    <span class="font-mono">{{ $c->custody_code }}</span> · {{ $c->issued_date?->format('Y-m-d') }}
                                 </div>
                             </td>
-                            <td class="px-3 py-2.5">
-                                <span class="text-slate-700">{{ $c->sourceSheet?->display_title }}</span>
-                                @if ($c->sourceSheet)
-                                    <span class="ms-1 rounded px-1 py-0.5 text-[10px] {{ $c->sourceSheet->isSub() ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600' }}">
-                                        {{ $c->sourceSheet->isSub() ? __('فرعية') : __('رئيسية') }}
-                                    </span>
+                            <td class="max-w-[240px] px-4 py-3">
+                                <div class="truncate font-medium text-slate-700">{{ $c->sourceSheet?->display_title }}</div>
+                                @if ($c->purpose)
+                                    <div class="mt-0.5 truncate text-[11px] text-slate-400" title="{{ $c->purpose }}">{{ $c->purpose }}</div>
                                 @endif
                             </td>
-                            <td class="max-w-[200px] truncate px-3 py-2.5 text-slate-600" title="{{ $c->purpose }}">
-                                {{ $c->purpose ?: '—' }}
+                            <td class="px-4 py-3 text-end font-semibold text-slate-900 tabular-nums">{{ number_format((float) $c->issued_amount, 2) }}</td>
+                            <td class="px-4 py-3 text-end tabular-nums">
+                                <div class="font-semibold text-emerald-700">{{ number_format($settledCombined, 2) }}</div>
+                                @if ((float) $c->settled_expenses_amount > 0 && (float) $c->returned_cash_amount > 0)
+                                    <div class="text-[10px] text-slate-400">
+                                        {{ __('فواتير') }}: {{ number_format((float) $c->settled_expenses_amount, 2) }} · {{ __('نقدي') }}: {{ number_format((float) $c->returned_cash_amount, 2) }}
+                                    </div>
+                                @endif
                             </td>
-                            <td class="px-3 py-2.5 text-end font-semibold text-slate-900 tabular-nums">{{ number_format((float) $c->issued_amount, 2) }}</td>
-                            <td class="px-3 py-2.5 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format((float) $c->settled_expenses_amount, 2) }}</td>
-                            <td class="px-3 py-2.5 text-end font-semibold text-sky-700 tabular-nums">{{ number_format((float) $c->returned_cash_amount, 2) }}</td>
-                            <td class="px-3 py-2.5 text-end font-bold tabular-nums {{ (float) $c->remaining_amount > 0 ? 'text-rose-700' : 'text-emerald-700' }}">
+                            <td class="px-4 py-3 text-end font-bold tabular-nums {{ (float) $c->remaining_amount > 0 ? 'text-rose-700' : 'text-emerald-700' }}">
                                 {{ number_format((float) $c->remaining_amount, 2) }}
                             </td>
-                            <td class="px-3 py-2.5 text-center">
+                            <td class="px-4 py-3 text-center">
                                 @if ($c->status === 'settled')
-                                    <span class="inline-flex rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{{ __('مسوّاة بالكامل') }}</span>
+                                    <span class="inline-flex rounded-md bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">{{ __('اتسوّت') }}</span>
                                 @elseif ($c->status === 'partial')
-                                    <span class="inline-flex rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">{{ __('مسوّاة جزئياً') }}</span>
+                                    <span class="inline-flex rounded-md bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">{{ __('مسوّاة جزئياً') }}</span>
                                 @else
-                                    <span class="inline-flex rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">{{ __('مفتوحة') }}</span>
+                                    <span class="inline-flex rounded-md bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">{{ __('لسه مفتوحة') }}</span>
                                 @endif
                             </td>
-                            <td class="px-3 py-2.5 text-end">
+                            <td class="px-4 py-3 text-end">
                                 <div class="inline-flex items-center gap-1.5">
                                     @if ((float) $c->remaining_amount > 0)
                                         <button type="button" @click="openSettle(@js($settlePayload))"
                                                 class="btn-brand rounded-md px-2.5 py-1 text-[11px] font-semibold">
-                                            {{ __('تسوية / رد') }}
-                                        </button>
-                                    @endif
-                                    @if ($c->holder_type === 'sheet' && (float) $c->settled_expenses_amount > 0 && $c->target_sheet_id)
-                                        <button type="button"
-                                                @click="openIssue('sheet', @js($c->source_sheet_id), @js($c->target_sheet_id), @js(round((float) $c->settled_expenses_amount, 2)), @js(__('استعاضة عهدة :code', ['code' => $c->custody_code])))"
-                                                class="rounded-md border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] font-semibold text-sky-800 hover:bg-sky-100">
-                                            {{ __('استعاضة') }}
+                                            {{ __('تسوية') }}
                                         </button>
                                     @endif
                                     <button type="button" @click="detailCustody = @js($detailPayload)"
-                                            class="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">
-                                        {{ __('التفاصيل') }} ({{ $c->settlements->count() }})
+                                            class="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">
+                                        {{ __('التفاصيل') }}@if ($c->settlements->count() > 0) ({{ $c->settlements->count() }})@endif
                                     </button>
                                     @if ($c->settlements->isEmpty())
                                         <form method="POST" action="{{ route('treasury.custodies.destroy', $c) }}"
@@ -334,7 +381,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="11" class="px-4 py-12 text-center text-xs text-slate-400">{{ __('لا توجد عُهد مطابقة حالياً.') }}</td>
+                            <td colspan="7" class="px-4 py-12 text-center text-xs text-slate-400">{{ __('لا توجد عُهد مطابقة حالياً.') }}</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -377,7 +424,14 @@
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
                         <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('الصرف من خزنة') }} <span class="text-rose-500">*</span></label>
-                        <select name="source_sheet_id" x-model="issueSourceId" required class="dms-select">
+                        <select name="source_sheet_id" x-model="issueSourceId" required class="dms-select"
+                                data-quick-add-url="{{ route('treasury.custodies.quick_sheet') }}"
+                                data-quick-add-field="title"
+                                data-quick-add-type-field="sheet_type"
+                                data-quick-add-type-default="main"
+                                data-quick-add-label="{{ __('إضافة خزنة جديدة...') }}"
+                                data-quick-add-placeholder="{{ __('اسم الخزنة الجديدة...') }}"
+                                data-quick-add-sync="custody_sheet">
                             @foreach ($sheets as $sh)
                                 <option value="{{ $sh->id }}">{{ $sh->display_title }} ({{ $sh->typeLabel() }})</option>
                             @endforeach
@@ -388,7 +442,14 @@
                     <template x-if="issueType === 'sheet'">
                         <div>
                             <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('الخزنة الفرعية المستلمة') }} <span class="text-rose-500">*</span></label>
-                            <select name="target_sheet_id" x-model="issueTargetId" required class="dms-select">
+                            <select name="target_sheet_id" x-model="issueTargetId" required class="dms-select"
+                                    data-quick-add-url="{{ route('treasury.custodies.quick_sheet') }}"
+                                    data-quick-add-field="title"
+                                    data-quick-add-type-field="sheet_type"
+                                    data-quick-add-type-default="sub"
+                                    data-quick-add-label="{{ __('إضافة خزنة فرعية جديدة...') }}"
+                                    data-quick-add-placeholder="{{ __('اسم الخزنة الفرعية...') }}"
+                                    data-quick-add-sync="custody_sheet">
                                 <option value="">{{ __('اختر الخزنة الفرعية...') }}</option>
                                 @foreach ($sheets as $sh)
                                     <option value="{{ $sh->id }}">{{ $sh->display_title }} ({{ $sh->typeLabel() }})</option>
@@ -400,7 +461,12 @@
                     <template x-if="issueType === 'employee'">
                         <div>
                             <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('الموظف (من شؤون الموظفين)') }}</label>
-                            <select name="employee_id" x-model="empId" class="dms-select">
+                            <select name="employee_id" x-model="empId" class="dms-select"
+                                    data-quick-add-url="{{ route('treasury.custodies.quick_employee') }}"
+                                    data-quick-add-field="name"
+                                    data-quick-add-label="{{ __('إضافة موظف جديد...') }}"
+                                    data-quick-add-placeholder="{{ __('اكتب اسم الموظف الجديد...') }}"
+                                    data-quick-add-sync="custody_employee">
                                 <option value="">{{ __('— اختر موظفاً أو اكتب الاسم يدوياً —') }}</option>
                                 @foreach ($employees as $emp)
                                     <option value="{{ $emp->id }}">{{ $emp->display_name }} @if ($emp->employee_code) ({{ $emp->employee_code }}) @endif</option>
@@ -536,7 +602,14 @@
 
                     <div x-show="settleType === 'cash_return'">
                         <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('الخزنة المستلمة للمبلغ المرتجع') }}</label>
-                        <select name="target_sheet_id" x-model="settleTargetSheetId" class="dms-select">
+                        <select name="target_sheet_id" x-model="settleTargetSheetId" class="dms-select"
+                                data-quick-add-url="{{ route('treasury.custodies.quick_sheet') }}"
+                                data-quick-add-field="title"
+                                data-quick-add-type-field="sheet_type"
+                                data-quick-add-type-default="main"
+                                data-quick-add-label="{{ __('إضافة خزنة جديدة...') }}"
+                                data-quick-add-placeholder="{{ __('اسم الخزنة الجديدة...') }}"
+                                data-quick-add-sync="custody_sheet">
                             @foreach ($sheets as $sh)
                                 <option value="{{ $sh->id }}">{{ $sh->display_title }} ({{ $sh->typeLabel() }})</option>
                             @endforeach

@@ -127,11 +127,14 @@ Route::middleware(['auth', 'active', 'treasury'])->prefix('treasury')->name('tre
         Route::get('/export', [Treasury\TreasuryExcelController::class, 'export'])->name('excel.export');
         Route::get('/template', [Treasury\TreasuryExcelController::class, 'template'])->name('excel.template');
         Route::post('/import', [Treasury\TreasuryExcelController::class, 'import'])->name('excel.import');
+        Route::post('/quick-option', [Treasury\TreasuryController::class, 'quickOption'])->name('quick_option');
     });
 
     Route::middleware('perm:treasury.custodies')->prefix('custodies')->name('custodies.')->group(function () {
         Route::get('/', [Treasury\TreasuryCustodyController::class, 'index'])->name('index');
         Route::post('/', [Treasury\TreasuryCustodyController::class, 'store'])->name('store');
+        Route::post('/quick-employee', [Treasury\TreasuryCustodyController::class, 'quickEmployee'])->name('quick_employee');
+        Route::post('/quick-sheet', [Treasury\TreasuryCustodyController::class, 'quickSheet'])->name('quick_sheet');
         Route::post('/{custody}/settle', [Treasury\TreasuryCustodyController::class, 'settle'])->name('settle');
         Route::get('/settlements/{settlement}/attachment', [Treasury\TreasuryCustodyController::class, 'downloadAttachment'])->name('settlements.download');
         Route::delete('/settlements/{settlement}', [Treasury\TreasuryCustodyController::class, 'destroySettlement'])->name('settlements.destroy');
@@ -152,6 +155,8 @@ Route::middleware(['auth', 'active', 'perm:treasury.settings'])->prefix('treasur
 });
 
 Route::middleware(['auth', 'active', 'hr'])->prefix('hr')->name('hr.')->group(function () {
+    Route::post('/quick-employee', [Hr\HrEmployeeController::class, 'quickStore'])->name('quick_employee');
+
     Route::middleware('perm:hr.employees')->group(function () {
         Route::get('/', [Hr\HrEmployeeController::class, 'index'])->name('employees.index');
         Route::post('/employees', [Hr\HrEmployeeController::class, 'store'])->name('employees.store');
@@ -209,6 +214,8 @@ Route::middleware(['auth', 'active', 'hr'])->prefix('hr')->name('hr.')->group(fu
 });
 
 Route::middleware(['auth', 'active', 'crm'])->prefix('crm')->name('crm.')->group(function () {
+    Route::post('/quick-account', [Crm\CrmAccountController::class, 'quickStore'])->name('accounts.quick');
+
     Route::middleware('perm:crm.deals')->group(function () {
         Route::get('/', [Crm\CrmDealController::class, 'index'])->name('deals.index');
         Route::get('/deals/export', [Crm\CrmDealController::class, 'exportCsv'])->name('deals.export');

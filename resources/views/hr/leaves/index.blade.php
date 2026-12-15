@@ -442,7 +442,12 @@
             <div class="space-y-4 p-6">
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('الموظف') }} *</label>
-                    <select name="employee_id" required class="dms-select">
+                    <select name="employee_id" required class="dms-select"
+                            data-quick-add-url="{{ route('hr.quick_employee') }}"
+                            data-quick-add-field="name"
+                            data-quick-add-label="{{ __('إضافة موظف جديد...') }}"
+                            data-quick-add-placeholder="{{ __('اكتب اسم الموظف الجديد...') }}"
+                            data-quick-add-sync="hr_employee">
                         <option value="">{{ $employees->isEmpty() ? __('— لا يوجد موظفون مسجلون بعد —') : __('— اختر الموظف —') }}</option>
                         @foreach ($employees as $emp)
                             <option value="{{ $emp->id }}">{{ $emp->display_name }} ({{ $emp->annual_leave_balance }} {{ __('يوم') }})</option>
@@ -508,7 +513,12 @@
             <div class="max-h-[75vh] space-y-4 overflow-y-auto p-6">
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('الموظف') }} *</label>
-                    <select name="employee_id" x-model="advEmployeeId" required class="dms-select">
+                    <select name="employee_id" x-model="advEmployeeId" required class="dms-select"
+                            data-quick-add-url="{{ route('hr.quick_employee') }}"
+                            data-quick-add-field="name"
+                            data-quick-add-label="{{ __('إضافة موظف جديد...') }}"
+                            data-quick-add-placeholder="{{ __('اكتب اسم الموظف الجديد...') }}"
+                            data-quick-add-sync="hr_employee">
                         <option value="">{{ $employees->isEmpty() ? __('— لا يوجد موظفون مسجلون بعد —') : __('— اختر الموظف —') }}</option>
                         @foreach ($employees as $emp)
                             <option value="{{ $emp->id }}">{{ $emp->display_name }}@if ($emp->employee_code) ({{ $emp->employee_code }})@endif</option>

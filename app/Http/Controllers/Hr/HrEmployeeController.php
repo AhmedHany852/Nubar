@@ -100,6 +100,41 @@ class HrEmployeeController extends Controller
         return back()->with('success', __('تم أرشفة ملف الموظف'));
     }
 
+    public function quickStore(Request $request)
+    {
+        abort_unless(
+            $request->user()->isAdmin()
+            || $request->user()->hasAnyPermission(['hr.employees', 'hr.telecom', 'hr.total_cards', 'hr.leaves']),
+            403
+        );
+
+        $data = $request->validate([
+            'name' => 'required|string|max:150',
+        ]);
+
+        $name = trim($data['name']);
+        $emp = HrEmployee::where('name', $name)->first();
+
+        if (!$emp) {
+            $nextCode = 'EMP-' . str_pad((string) ((int) HrEmployee::withTrashed()->max('id') + 1), 4, '0', STR_PAD_LEFT);
+            $emp = HrEmployee::create([
+                'employee_code' => $nextCode,
+                'name'          => $name,
+                'job_title'     => __('موظف'),
+                'hire_date'     => now()->toDateString(),
+                'contract_type' => 'full_time',
+                'status'        => 'active',
+                'created_by'    => $request->user()->id,
+            ]);
+            ActivityLog::record('hr_employee_created', $emp);
+        }
+
+        return response()->json([
+            'id'    => $emp->id,
+            'label' => $emp->display_name . ($emp->employee_code ? ' (' . $emp->employee_code . ')' : ''),
+        ]);
+    }
+
     public function storeDepartment(Request $request)
     {
         $data = $request->validate([
@@ -109,15 +144,27 @@ class HrEmployeeController extends Controller
             'manager_name' => 'nullable|string|max:150',
         ]);
 
-        $dept = HrDepartment::create([
-            'name'         => trim($data['name']),
-            'name_en'      => filled($data['name_en'] ?? null) ? trim($data['name_en']) : null,
-            'code'         => filled($data['code'] ?? null) ? trim($data['code']) : null,
-            'manager_name' => filled($data['manager_name'] ?? null) ? trim($data['manager_name']) : null,
-            'is_active'    => true,
-        ]);
+        $name = trim($data['name']);
+        $dept = HrDepartment::where('name', $name)->first();
 
-        ActivityLog::record('hr_department_saved', $dept);
+        if (!$dept) {
+            $dept = HrDepartment::create([
+                'name'         => $name,
+                'name_en'      => filled($data['name_en'] ?? null) ? trim($data['name_en']) : null,
+                'code'         => filled($data['code'] ?? null) ? trim($data['code']) : null,
+                'manager_name' => filled($data['manager_name'] ?? null) ? trim($data['manager_name']) : null,
+                'is_active'    => true,
+            ]);
+
+            ActivityLog::record('hr_department_saved', $dept);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'id'    => $dept->id,
+                'label' => $dept->display_name,
+            ]);
+        }
 
         return back()->with('success', __('تم إضافة القسم بنجاح'));
     }

@@ -1175,12 +1175,14 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (!data || !Array.isArray(data.items)) return;
                     var currentVal = sel.value;
                     var currentOpt = sel.selectedOptions[0] ? sel.selectedOptions[0].cloneNode(true) : null;
+                    var qaOpt = sel.querySelector('option[value="__quick_add__"]');
+                    if (qaOpt) qaOpt = qaOpt.cloneNode(true);
                     sel.innerHTML = '';
                     if (initialEmpty) {
                         sel.appendChild(initialEmpty.cloneNode(true));
                     }
                     var seen = {};
-                    if (currentOpt && currentVal !== '') {
+                    if (currentOpt && currentVal !== '' && currentVal !== '__quick_add__') {
                         seen[currentVal] = true;
                         sel.appendChild(currentOpt);
                     }
@@ -1193,7 +1195,8 @@ document.addEventListener('DOMContentLoaded', function () {
                         opt.textContent = item.label + (item.meta ? ' (' + item.meta + ')' : '');
                         sel.appendChild(opt);
                     });
-                    if (currentVal !== '') sel.value = currentVal;
+                    if (qaOpt) sel.appendChild(qaOpt);
+                    if (currentVal !== '' && currentVal !== '__quick_add__') sel.value = currentVal;
                 })
                 .catch(function () {});
             }, 250);
@@ -1216,5 +1219,291 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 @endif
+
+<script>
+(function () {
+    var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    var csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+    var i18n = {
+        addShort: @js(__('إضافة')),
+        addNew: @js(__('إضافة جديد...')),
+        placeholder: @js(__('اكتب الاسم الجديد...')),
+        save: @js(__('حفظ')),
+        cancel: @js(__('إلغاء')),
+        saving: @js(__('جاري الحفظ...')),
+        errorGeneric: @js(__('تعذر الحفظ، تأكد من الاسم وحاول مرة أخرى.')),
+        sheetMain: @js(__('خزنة رئيسية')),
+        sheetSub: @js(__('خزنة فرعية'))
+    };
+
+    function ensureQuickOption(sel) {
+        if (!sel || sel.querySelector('option[value="__quick_add__"]')) return;
+        var opt = document.createElement('option');
+        opt.value = '__quick_add__';
+        opt.textContent = '+ ' + (sel.dataset.quickAddLabel || i18n.addNew);
+        sel.appendChild(opt);
+    }
+
+    function insertOptionSorted(targetSel, id, label) {
+        var idStr = String(id);
+        var existing = Array.from(targetSel.options).find(function (o) { return o.value === idStr; });
+        if (existing) {
+            existing.textContent = label;
+            return existing;
+        }
+        var opt = document.createElement('option');
+        opt.value = idStr;
+        opt.textContent = label;
+        var qaOpt = targetSel.querySelector('option[value="__quick_add__"]');
+        if (qaOpt) {
+            targetSel.insertBefore(opt, qaOpt);
+        } else {
+            targetSel.appendChild(opt);
+        }
+        return opt;
+    }
+
+    function enhanceSelect(sel) {
+        if (!sel || !sel.dataset.quickAddUrl || sel.dataset.quickAddInit === '1') return;
+        sel.dataset.quickAddInit = '1';
+        sel.dataset.prevVal = sel.value === '__quick_add__' ? '' : sel.value;
+
+        ensureQuickOption(sel);
+
+        var activeBox = null;
+
+        function closeBox() {
+            if (activeBox && activeBox.parentNode) {
+                activeBox.parentNode.removeChild(activeBox);
+            }
+            activeBox = null;
+        }
+
+        function openBox() {
+            if (activeBox) {
+                var existingInput = activeBox.querySelector('input[type="text"]');
+                if (existingInput) existingInput.focus();
+                return;
+            }
+
+            var box = document.createElement('div');
+            box.className = 'mt-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 p-2';
+            box.setAttribute('data-quick-add-box', '1');
+
+            var row = document.createElement('div');
+            row.className = 'flex flex-wrap items-center gap-1.5';
+
+            var input = document.createElement('input');
+            input.type = 'text';
+            input.maxLength = 150;
+            input.placeholder = sel.dataset.quickAddPlaceholder || i18n.placeholder;
+            input.className = 'dms-input h-8 min-w-[140px] flex-1 bg-white text-xs';
+            row.appendChild(input);
+
+            var typeSelect = null;
+            if (sel.dataset.quickAddTypeField) {
+                typeSelect = document.createElement('select');
+                typeSelect.className = 'dms-select h-8 w-auto min-w-[110px] bg-white text-xs';
+                var optSub = document.createElement('option');
+                optSub.value = 'sub';
+                optSub.textContent = i18n.sheetSub;
+                var optMain = document.createElement('option');
+                optMain.value = 'main';
+                optMain.textContent = i18n.sheetMain;
+                typeSelect.appendChild(optSub);
+                typeSelect.appendChild(optMain);
+                typeSelect.value = sel.dataset.quickAddTypeDefault || 'sub';
+                row.appendChild(typeSelect);
+            }
+
+            var saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.className = 'btn-brand h-8 shrink-0 rounded-lg px-3 text-xs font-semibold';
+            saveBtn.textContent = i18n.save;
+            row.appendChild(saveBtn);
+
+            var cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'h-8 shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100';
+            cancelBtn.textContent = i18n.cancel;
+            row.appendChild(cancelBtn);
+
+            var errEl = document.createElement('p');
+            errEl.className = 'mt-1 hidden text-[11px] font-semibold text-rose-600';
+
+            box.appendChild(row);
+            box.appendChild(errEl);
+            sel.insertAdjacentElement('afterend', box);
+            activeBox = box;
+
+            setTimeout(function () { input.focus(); }, 10);
+
+            function submitQuickAdd() {
+                var val = input.value.trim();
+                if (!val) {
+                    errEl.textContent = sel.dataset.quickAddPlaceholder || i18n.placeholder;
+                    errEl.classList.remove('hidden');
+                    input.focus();
+                    return;
+                }
+
+                errEl.classList.add('hidden');
+                saveBtn.disabled = true;
+                saveBtn.textContent = i18n.saving;
+
+                var body = {};
+                if (sel.dataset.quickAddExtra) {
+                    try {
+                        body = JSON.parse(sel.dataset.quickAddExtra);
+                    } catch (e) {}
+                }
+                body[sel.dataset.quickAddField || 'name'] = val;
+                if (typeSelect && sel.dataset.quickAddTypeField) {
+                    body[sel.dataset.quickAddTypeField] = typeSelect.value;
+                }
+
+                fetch(sel.dataset.quickAddUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    body: JSON.stringify(body)
+                })
+                .then(function (resp) {
+                    return resp.json().then(function (data) {
+                        return { ok: resp.ok, data: data };
+                    });
+                })
+                .then(function (res) {
+                    saveBtn.disabled = false;
+                    saveBtn.textContent = i18n.save;
+                    if (!res.ok || !res.data || !res.data.id) {
+                        var msg = i18n.errorGeneric;
+                        if (res.data && res.data.errors) {
+                            var firstKey = Object.keys(res.data.errors)[0];
+                            if (firstKey && res.data.errors[firstKey][0]) {
+                                msg = res.data.errors[firstKey][0];
+                            }
+                        } else if (res.data && res.data.message) {
+                            msg = res.data.message;
+                        }
+                        errEl.textContent = msg;
+                        errEl.classList.remove('hidden');
+                        return;
+                    }
+
+                    var syncKey = sel.dataset.quickAddSync;
+                    var targets = syncKey
+                        ? document.querySelectorAll('select[data-quick-add-sync="' + syncKey + '"]')
+                        : [sel];
+
+                    targets.forEach(function (t) {
+                        insertOptionSorted(t, res.data.id, res.data.label);
+                    });
+
+                    sel.dataset.qaIgnoring = '1';
+                    sel.value = String(res.data.id);
+                    sel.dataset.prevVal = String(res.data.id);
+                    if (typeof sel.setCustomValidity === 'function') sel.setCustomValidity('');
+                    sel.dispatchEvent(new Event('input', { bubbles: true }));
+                    sel.dispatchEvent(new Event('change', { bubbles: true }));
+                    delete sel.dataset.qaIgnoring;
+
+                    closeBox();
+                })
+                .catch(function () {
+                    saveBtn.disabled = false;
+                    saveBtn.textContent = i18n.save;
+                    errEl.textContent = i18n.errorGeneric;
+                    errEl.classList.remove('hidden');
+                });
+            }
+
+            saveBtn.addEventListener('click', submitQuickAdd);
+            cancelBtn.addEventListener('click', closeBox);
+            input.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    submitQuickAdd();
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closeBox();
+                }
+            });
+        }
+
+        var parent = sel.parentElement;
+        var lbl = parent ? parent.querySelector(':scope > label') : null;
+        if (lbl && !lbl.querySelector('.dms-qa-btn')) {
+            lbl.classList.remove('block');
+            lbl.classList.add('flex', 'items-center', 'justify-between', 'gap-2');
+            var wrap = document.createElement('span');
+            wrap.className = 'inline-flex items-center gap-1';
+            while (lbl.firstChild) {
+                wrap.appendChild(lbl.firstChild);
+            }
+            lbl.appendChild(wrap);
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'dms-qa-btn shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold text-brand hover:bg-indigo-50';
+            btn.textContent = '+ ' + i18n.addShort;
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                openBox();
+            });
+            lbl.appendChild(btn);
+        }
+
+        sel.addEventListener('focus', function () {
+            if (sel.value !== '__quick_add__') {
+                sel.dataset.prevVal = sel.value;
+            }
+            ensureQuickOption(sel);
+        });
+
+        sel.addEventListener('change', function () {
+            if (sel.dataset.qaIgnoring === '1') return;
+            if (sel.value === '__quick_add__') {
+                sel.dataset.qaIgnoring = '1';
+                sel.value = sel.dataset.prevVal || '';
+                sel.dispatchEvent(new Event('input', { bubbles: true }));
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                delete sel.dataset.qaIgnoring;
+                openBox();
+            } else {
+                sel.dataset.prevVal = sel.value;
+            }
+        });
+    }
+
+    function scanQuickAdds(root) {
+        (root || document).querySelectorAll('select[data-quick-add-url]').forEach(enhanceSelect);
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        scanQuickAdds(document);
+        if (window.MutationObserver && document.body) {
+            var observer = new MutationObserver(function (mutations) {
+                mutations.forEach(function (m) {
+                    m.addedNodes.forEach(function (node) {
+                        if (node.nodeType !== 1) return;
+                        if (node.matches && node.matches('select[data-quick-add-url]')) {
+                            enhanceSelect(node);
+                        } else if (node.querySelectorAll) {
+                            scanQuickAdds(node);
+                        }
+                    });
+                });
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+        }
+    });
+})();
+</script>
 </body>
 </html>

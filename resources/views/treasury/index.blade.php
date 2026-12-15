@@ -6,19 +6,19 @@
     $currency = $activeSheet?->currency ?? 'EGP';
     $missingRequiredLists = collect(\App\Models\TreasuryOption::REQUIRED_LIST_CATEGORIES)
         ->filter(fn ($c) => ($options[$c] ?? collect())->isEmpty());
-    $sectorOptions = $options['sector']->map(fn ($o) => $o->display_label)->values();
-    $managementOptions = $options['management']->map(fn ($o) => $o->display_label)->values();
-    $departmentOptions = $options['department']->map(fn ($o) => $o->display_label)->values();
+    $sectorOptions = $sectors ?? $options['sector']->map(fn ($o) => $o->display_label)->values();
+    $managementOptions = $managements ?? $options['management']->map(fn ($o) => $o->display_label)->values();
+    $departmentOptions = $departments ?? $options['department']->map(fn ($o) => $o->display_label)->values();
     $comboConfigs = [
-        ['name' => 'sector', 'label' => __('القطاع'), 'opts' => $sectorOptions],
-        ['name' => 'management', 'label' => __('الإدارة'), 'opts' => $managementOptions],
-        ['name' => 'department', 'label' => __('القسم'), 'opts' => $departmentOptions],
+        ['name' => 'sector', 'category' => 'sector', 'label' => __('القطاع'), 'opts' => $sectorOptions],
+        ['name' => 'management', 'category' => 'management', 'label' => __('الإدارة'), 'opts' => $managementOptions],
+        ['name' => 'department', 'category' => 'department', 'label' => __('القسم'), 'opts' => $departmentOptions],
     ];
     $selectConfigs = [
-        ['name' => 'nubar_party_id', 'label' => __('جهة صرف/استلام نوبار'), 'items' => $options['nubar_party']],
-        ['name' => 'client_party_id', 'label' => __('جهة صرف/استلام العميل'), 'items' => $options['client_party']],
-        ['name' => 'account_name_id', 'label' => __('اسم الحساب'), 'items' => $options['account_name']],
-        ['name' => 'payment_method_id', 'label' => __('طريقة الدفع'), 'items' => $options['payment_method']],
+        ['name' => 'nubar_party_id', 'category' => 'nubar_party', 'label' => __('جهة صرف/استلام نوبار'), 'items' => $options['nubar_party']],
+        ['name' => 'client_party_id', 'category' => 'client_party', 'label' => __('جهة صرف/استلام العميل'), 'items' => $options['client_party']],
+        ['name' => 'account_name_id', 'category' => 'account_name', 'label' => __('اسم الحساب'), 'items' => $options['account_name']],
+        ['name' => 'payment_method_id', 'category' => 'payment_method', 'label' => __('طريقة الدفع'), 'items' => $options['payment_method']],
     ];
 @endphp
 
@@ -274,7 +274,7 @@
         </div>
         <div>
             <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('الحساب') }}</label>
-            <select name="account_name_id" class="dms-select">
+            <select name="account_name_id" class="dms-select" data-quick-add-sync="treasury_opt_account_name">
                 <option value="">{{ __('كل الحسابات') }}</option>
                 @foreach ($options['account_name'] as $opt)
                     <option value="{{ $opt->id }}" @selected(request('account_name_id') == $opt->id)>{{ $opt->display_label }}</option>
@@ -512,42 +512,65 @@
                     <h4 class="mb-3 text-xs font-bold text-slate-500">{{ __('الهيكل والمسؤولون') }}</h4>
                     <div class="grid gap-4 sm:grid-cols-3">
                         @foreach ($comboConfigs as $cf)
-                            @if ($cf['opts']->isNotEmpty())
-                                <div class="relative"
-                                     x-data="{ open: false, filtering: false, val: @js(old($cf['name'], '')), opts: @js($cf['opts']) }"
-                                     @click.outside="open = false">
-                                    <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ $cf['label'] }} <span class="text-rose-500">*</span></label>
-                                    <div class="relative">
-                                        <input type="text" name="{{ $cf['name'] }}" x-model="val"
-                                               @focus="filtering = false; open = true"
-                                               @input="filtering = true; open = true; $el.setCustomValidity('')"
-                                               @invalid="$el.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))"
-                                               placeholder="{{ __('اختر أو اكتب...') }}" required autocomplete="off"
-                                               class="dms-input pe-9">
-                                        <button type="button" tabindex="-1" @click="filtering = false; open = !open"
-                                                class="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-slate-500 hover:text-slate-800">
-                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.75">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 8l4 4 4-4" />
-                                            </svg>
-                                        </button>
-                                    </div>
-                                    <div x-show="open" x-cloak
-                                         class="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
-                                        <template x-for="opt in opts.filter(o => !filtering || !val || o.toLowerCase().includes(val.toLowerCase()))" :key="opt">
-                                            <button type="button" @click="val = opt; filtering = false; open = false"
-                                                    class="block w-full px-3 py-2 text-start text-sm text-slate-700 hover:bg-slate-100" x-text="opt"></button>
-                                        </template>
-                                    </div>
+                            <div class="relative"
+                                 x-data="{
+                                     open: false,
+                                     filtering: false,
+                                     saving: false,
+                                     val: @js(old($cf['name'], '')),
+                                     opts: @js($cf['opts']),
+                                     saveOption() {
+                                         const label = (this.val || '').trim();
+                                         if (!label || this.saving) return;
+                                         this.saving = true;
+                                         fetch(@js(route('treasury.quick_option')), {
+                                             method: 'POST',
+                                             headers: {
+                                                 'Content-Type': 'application/json',
+                                                 'Accept': 'application/json',
+                                                 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
+                                             },
+                                             body: JSON.stringify({ category: @js($cf['category']), label })
+                                         }).then(r => r.json()).then(d => {
+                                             const lbl = d.raw_label || d.label || label;
+                                             if (!this.opts.includes(lbl)) this.opts.push(lbl);
+                                             this.val = lbl;
+                                             this.filtering = false;
+                                             this.open = false;
+                                         }).finally(() => { this.saving = false; });
+                                     }
+                                 }"
+                                 @click.outside="open = false">
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ $cf['label'] }} <span class="text-rose-500">*</span></label>
+                                <div class="relative">
+                                    <input type="text" name="{{ $cf['name'] }}" x-model="val"
+                                           @focus="filtering = false; open = true"
+                                           @input="filtering = true; open = true; $el.setCustomValidity('')"
+                                           @invalid="$el.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))"
+                                           placeholder="{{ __('اختر أو اكتب...') }}" required autocomplete="off"
+                                           class="dms-input pe-9">
+                                    <button type="button" tabindex="-1" @click="filtering = false; open = !open"
+                                            class="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-slate-500 hover:text-slate-800">
+                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.75">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 8l4 4 4-4" />
+                                        </svg>
+                                    </button>
                                 </div>
-                            @else
-                                <div>
-                                    <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ $cf['label'] }} <span class="text-rose-500">*</span></label>
-                                    <input type="text" name="{{ $cf['name'] }}" value="{{ old($cf['name']) }}" required
-                                           placeholder="{{ __('اختر أو اكتب...') }}"
-                                           oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" oninput="this.setCustomValidity('')"
-                                           class="dms-input">
+                                <div x-show="open" x-cloak
+                                     class="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+                                    <template x-for="opt in opts.filter(o => !filtering || !val || o.toLowerCase().includes(val.toLowerCase()))" :key="opt">
+                                        <button type="button" @click="val = opt; filtering = false; open = false"
+                                                class="block w-full px-3 py-2 text-start text-sm text-slate-700 hover:bg-slate-100" x-text="opt"></button>
+                                    </template>
+                                    <button type="button"
+                                            x-show="val && val.trim() && !opts.some(o => o.toLowerCase() === val.trim().toLowerCase())"
+                                            @click="saveOption()"
+                                            class="flex w-full items-center gap-1.5 border-t border-slate-100 bg-indigo-50/70 px-3 py-2 text-start text-xs font-bold text-brand hover:bg-indigo-100/70">
+                                        <span>+ {{ __('إضافة وحفظ:') }}</span>
+                                        <span x-text="val.trim()"></span>
+                                    </button>
                                 </div>
-                            @endif
+                            </div>
                         @endforeach
                     </div>
 
@@ -584,6 +607,12 @@
                             <div>
                                 <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ $sf['label'] }} <span class="text-rose-500">*</span></label>
                                 <select name="{{ $sf['name'] }}" required
+                                        data-quick-add-url="{{ route('treasury.quick_option') }}"
+                                        data-quick-add-field="label"
+                                        data-quick-add-extra='@json(["category" => $sf["category"]])'
+                                        data-quick-add-label="{{ __('إضافة خيار جديد...') }}"
+                                        data-quick-add-placeholder="{{ __('اكتب الاسم الجديد...') }}"
+                                        data-quick-add-sync="treasury_opt_{{ $sf['category'] }}"
                                         oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" onchange="this.setCustomValidity('')"
                                         class="dms-select">
                                     <option value="">{{ __('اختر...') }}</option>
@@ -764,42 +793,64 @@
                         <h4 class="mb-3 text-xs font-bold text-slate-500">{{ __('الهيكل والمسؤولون') }}</h4>
                         <div class="grid gap-4 sm:grid-cols-3">
                             @foreach ($comboConfigs as $cf)
-                                @if ($cf['opts']->isNotEmpty())
-                                    <div class="relative"
-                                         x-data="{ open: false, filtering: false, opts: @js($cf['opts']) }"
-                                         @click.outside="open = false">
-                                        <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ $cf['label'] }} <span class="text-rose-500">*</span></label>
-                                        <div class="relative">
-                                            <input type="text" name="{{ $cf['name'] }}" x-model="editLine.{{ $cf['name'] }}"
-                                                   @focus="filtering = false; open = true"
-                                                   @input="filtering = true; open = true; $el.setCustomValidity('')"
-                                                   @invalid="$el.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))"
-                                                   placeholder="{{ __('اختر أو اكتب...') }}" required autocomplete="off"
-                                                   class="dms-input pe-9">
-                                            <button type="button" tabindex="-1" @click="filtering = false; open = !open"
-                                                    class="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-slate-500 hover:text-slate-800">
-                                                <svg class="h-4 w-4" fill="none" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.75">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 8l4 4 4-4" />
-                                                </svg>
-                                            </button>
-                                        </div>
-                                        <div x-show="open" x-cloak
-                                             class="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
-                                            <template x-for="opt in opts.filter(o => !filtering || !editLine.{{ $cf['name'] }} || o.toLowerCase().includes(editLine.{{ $cf['name'] }}.toLowerCase()))" :key="opt">
-                                                <button type="button" @click="editLine.{{ $cf['name'] }} = opt; filtering = false; open = false"
-                                                        class="block w-full px-3 py-2 text-start text-sm text-slate-700 hover:bg-slate-100" x-text="opt"></button>
-                                            </template>
-                                        </div>
+                                <div class="relative"
+                                     x-data="{
+                                         open: false,
+                                         filtering: false,
+                                         saving: false,
+                                         opts: @js($cf['opts']),
+                                         saveOption() {
+                                             const label = (editLine['{{ $cf['name'] }}'] || '').trim();
+                                             if (!label || this.saving) return;
+                                             this.saving = true;
+                                             fetch(@js(route('treasury.quick_option')), {
+                                                 method: 'POST',
+                                                 headers: {
+                                                     'Content-Type': 'application/json',
+                                                     'Accept': 'application/json',
+                                                     'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || ''
+                                                 },
+                                                 body: JSON.stringify({ category: @js($cf['category']), label })
+                                             }).then(r => r.json()).then(d => {
+                                                 const lbl = d.raw_label || d.label || label;
+                                                 if (!this.opts.includes(lbl)) this.opts.push(lbl);
+                                                 editLine['{{ $cf['name'] }}'] = lbl;
+                                                 this.filtering = false;
+                                                 this.open = false;
+                                             }).finally(() => { this.saving = false; });
+                                         }
+                                     }"
+                                     @click.outside="open = false">
+                                    <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ $cf['label'] }} <span class="text-rose-500">*</span></label>
+                                    <div class="relative">
+                                        <input type="text" name="{{ $cf['name'] }}" x-model="editLine.{{ $cf['name'] }}"
+                                               @focus="filtering = false; open = true"
+                                               @input="filtering = true; open = true; $el.setCustomValidity('')"
+                                               @invalid="$el.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))"
+                                               placeholder="{{ __('اختر أو اكتب...') }}" required autocomplete="off"
+                                               class="dms-input pe-9">
+                                        <button type="button" tabindex="-1" @click="filtering = false; open = !open"
+                                                class="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-slate-500 hover:text-slate-800">
+                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.75">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 8l4 4 4-4" />
+                                            </svg>
+                                        </button>
                                     </div>
-                                @else
-                                    <div>
-                                        <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ $cf['label'] }} <span class="text-rose-500">*</span></label>
-                                        <input type="text" name="{{ $cf['name'] }}" x-model="editLine.{{ $cf['name'] }}" required
-                                               placeholder="{{ __('اختر أو اكتب...') }}"
-                                               oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" oninput="this.setCustomValidity('')"
-                                               class="dms-input">
+                                    <div x-show="open" x-cloak
+                                         class="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+                                        <template x-for="opt in opts.filter(o => !filtering || !editLine.{{ $cf['name'] }} || o.toLowerCase().includes(editLine.{{ $cf['name'] }}.toLowerCase()))" :key="opt">
+                                            <button type="button" @click="editLine.{{ $cf['name'] }} = opt; filtering = false; open = false"
+                                                    class="block w-full px-3 py-2 text-start text-sm text-slate-700 hover:bg-slate-100" x-text="opt"></button>
+                                        </template>
+                                        <button type="button"
+                                                x-show="editLine.{{ $cf['name'] }} && editLine.{{ $cf['name'] }}.trim() && !opts.some(o => o.toLowerCase() === editLine.{{ $cf['name'] }}.trim().toLowerCase())"
+                                                @click="saveOption()"
+                                                class="flex w-full items-center gap-1.5 border-t border-slate-100 bg-indigo-50/70 px-3 py-2 text-start text-xs font-bold text-brand hover:bg-indigo-100/70">
+                                            <span>+ {{ __('إضافة وحفظ:') }}</span>
+                                            <span x-text="editLine.{{ $cf['name'] }}.trim()"></span>
+                                        </button>
                                     </div>
-                                @endif
+                                </div>
                             @endforeach
                         </div>
 
@@ -835,6 +886,12 @@
                                 <div>
                                     <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ $sf['label'] }} <span class="text-rose-500">*</span></label>
                                     <select name="{{ $sf['name'] }}" x-model="editLine.{{ $sf['name'] }}" required
+                                            data-quick-add-url="{{ route('treasury.quick_option') }}"
+                                            data-quick-add-field="label"
+                                            data-quick-add-extra='@json(["category" => $sf["category"]])'
+                                            data-quick-add-label="{{ __('إضافة خيار جديد...') }}"
+                                            data-quick-add-placeholder="{{ __('اكتب الاسم الجديد...') }}"
+                                            data-quick-add-sync="treasury_opt_{{ $sf['category'] }}"
                                             oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" onchange="this.setCustomValidity('')"
                                             class="dms-select">
                                         <option value="">{{ __('اختر...') }}</option>

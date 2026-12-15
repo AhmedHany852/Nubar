@@ -74,6 +74,39 @@ class CrmAccountController extends Controller
         return view('crm.accounts.show', compact('account', 'wonTotal', 'openTotal', 'owners', 'folders', 'stages'));
     }
 
+    public function quickStore(Request $request)
+    {
+        abort_unless(
+            $request->user()->isAdmin()
+            || $request->user()->hasAnyPermission(['crm.accounts', 'crm.deals', 'crm.quotes', 'crm.activities', 'crm.tickets']),
+            403
+        );
+
+        $data = $request->validate([
+            'name' => 'required|string|max:180',
+        ]);
+
+        $name = trim($data['name']);
+        $account = CrmAccount::where('name', $name)->first();
+
+        if (!$account) {
+            $account = CrmAccount::create([
+                'code'         => CrmAccount::nextCode(),
+                'name'         => $name,
+                'rating'       => 'warm',
+                'account_type' => 'customer',
+                'owner_id'     => $request->user()->id,
+                'created_by'   => $request->user()->id,
+            ]);
+            ActivityLog::record('crm_account_created', $account, ['name' => $account->name]);
+        }
+
+        return response()->json([
+            'id'    => $account->id,
+            'label' => $account->display_name,
+        ]);
+    }
+
     public function store(Request $request)
     {
         $data = $request->validate([
