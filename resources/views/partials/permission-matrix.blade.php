@@ -14,55 +14,77 @@
         }
     }
     $rolePresets = \App\Services\PermissionCatalog::rolePresets(auth()->user());
+    $matrixConfig = [
+        'selected'       => $selectedPermissions,
+        'allKeys'        => $allFlatKeys,
+        'moduleMap'      => $allModuleKeysMap,
+        'presets'        => $rolePresets,
+        'labelSelectAll' => __('تحديد الكل'),
+        'labelClear'     => __('إلغاء الكل'),
+    ];
 @endphp
 
-<div x-data='{
-        selected: @json($selectedPermissions),
-        allKeys: @json($allFlatKeys),
-        moduleMap: @json($allModuleKeysMap),
-        has(k) {
-            return this.selected.indexOf(k) !== -1;
-        },
-        toggle(k) {
-            const idx = this.selected.indexOf(k);
-            if (idx === -1) this.selected.push(k);
-            else this.selected.splice(idx, 1);
-        },
-        modSelectedCount(mk) {
-            const keys = this.moduleMap[mk] || [];
-            return keys.filter(k => this.selected.indexOf(k) !== -1).length;
-        },
-        isModAllSelected(mk) {
-            const keys = this.moduleMap[mk] || [];
-            return keys.length > 0 && keys.every(k => this.selected.indexOf(k) !== -1);
-        },
-        toggleModule(mk) {
-            const keys = this.moduleMap[mk] || [];
-            if (this.isModAllSelected(mk)) {
-                this.selected = this.selected.filter(k => keys.indexOf(k) === -1);
-            } else {
-                keys.forEach(k => {
-                    if (this.selected.indexOf(k) === -1) this.selected.push(k);
-                });
+@once
+<script>
+    window.nubarPermissionMatrix = function (cfg) {
+        cfg = cfg || {};
+        return {
+            selected: Array.isArray(cfg.selected) ? cfg.selected.slice() : [],
+            allKeys: Array.isArray(cfg.allKeys) ? cfg.allKeys.slice() : [],
+            moduleMap: cfg.moduleMap || {},
+            presets: cfg.presets || {},
+            labelSelectAll: cfg.labelSelectAll || 'تحديد الكل',
+            labelClear: cfg.labelClear || 'إلغاء الكل',
+            activePreset: '',
+            has(k) {
+                return this.selected.indexOf(k) !== -1;
+            },
+            toggle(k) {
+                const idx = this.selected.indexOf(k);
+                if (idx === -1) this.selected.push(k);
+                else this.selected.splice(idx, 1);
+                this.activePreset = '';
+            },
+            modSelectedCount(mk) {
+                const keys = this.moduleMap[mk] || [];
+                return keys.filter(k => this.selected.indexOf(k) !== -1).length;
+            },
+            isModAllSelected(mk) {
+                const keys = this.moduleMap[mk] || [];
+                return keys.length > 0 && keys.every(k => this.selected.indexOf(k) !== -1);
+            },
+            toggleModule(mk) {
+                const keys = this.moduleMap[mk] || [];
+                this.activePreset = '';
+                if (this.isModAllSelected(mk)) {
+                    this.selected = this.selected.filter(k => keys.indexOf(k) === -1);
+                } else {
+                    keys.forEach(k => {
+                        if (this.selected.indexOf(k) === -1) this.selected.push(k);
+                    });
+                }
+            },
+            applyPreset(id) {
+                const p = this.presets[id];
+                if (!p) return;
+                this.activePreset = id;
+                this.selected = Array.isArray(p.keys) ? p.keys.slice() : [];
+            },
+            selectAll() {
+                this.activePreset = '';
+                this.selected = this.allKeys.slice();
+            },
+            clearAll() {
+                this.activePreset = '';
+                this.selected = [];
             }
-        },
-        presets: @json($rolePresets),
-        activePreset: '',
-        applyPreset(id) {
-            const p = this.presets[id];
-            if (!p) return;
-            this.activePreset = id;
-            this.selected = (p.keys || []).slice();
-        },
-        selectAll() {
-            this.activePreset = '';
-            this.selected = this.allKeys.slice();
-        },
-        clearAll() {
-            this.activePreset = '';
-            this.selected = [];
-        }
-     }'
+        };
+    };
+</script>
+@endonce
+
+<div data-matrix-config="{{ json_encode($matrixConfig, JSON_UNESCAPED_UNICODE) }}"
+     x-data="nubarPermissionMatrix(JSON.parse($el.dataset.matrixConfig))"
      class="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
 
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3">
@@ -70,7 +92,7 @@
             <div class="flex items-center gap-2">
                 <h3 class="text-sm font-bold text-slate-900">🔐 {{ $matrixTitle }}</h3>
                 <span class="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200 tabular-nums">
-                    <span x-text="selected.length"></span> / {{ count($allFlatKeys) }}
+                    <span x-text="selected.length">{{ count($selectedPermissions) }}</span> / {{ count($allFlatKeys) }}
                 </span>
             </div>
             <p class="mt-0.5 text-xs text-slate-500">{{ $matrixHint }}</p>
@@ -119,6 +141,7 @@
             @php
                 $isSuperMod = !empty($mod['super_only']);
                 $items = $mod['items'] ?? [];
+                $initialModCount = count(array_intersect(array_keys($items), $selectedPermissions));
             @endphp
             <div class="flex flex-col rounded-xl border {{ $isSuperMod ? 'border-amber-200 bg-amber-50/30' : 'border-slate-200 bg-white' }} p-3.5 shadow-2xs">
                 <div class="mb-2.5 flex items-center justify-between gap-2 border-b {{ $isSuperMod ? 'border-amber-100' : 'border-slate-100' }} pb-2">
@@ -126,24 +149,28 @@
                         <span class="text-base">{{ $mod['icon'] ?? '🧩' }}</span>
                         <span class="truncate text-xs font-bold {{ $isSuperMod ? 'text-amber-900' : 'text-slate-900' }}">{{ __($mod['label']) }}</span>
                         <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 tabular-nums">
-                            <span x-text="modSelectedCount('{{ $modKey }}')"></span>/{{ count($items) }}
+                            <span x-text="modSelectedCount('{{ $modKey }}')">{{ $initialModCount }}</span>/{{ count($items) }}
                         </span>
                     </div>
                     <button type="button" @click="toggleModule('{{ $modKey }}')"
                             class="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold transition"
                             :class="isModAllSelected('{{ $modKey }}') ? 'bg-slate-200 text-slate-800 hover:bg-slate-300' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'">
-                        <span x-text="isModAllSelected('{{ $modKey }}') ? @js(__('إلغاء الكل')) : @js(__('تحديد الكل'))"></span>
+                        <span x-text="isModAllSelected('{{ $modKey }}') ? labelClear : labelSelectAll">{{ __('تحديد الكل') }}</span>
                     </button>
                 </div>
 
                 <div class="space-y-1.5">
                     @foreach ($items as $permKey => $permLabel)
-                        @php $isInherited = in_array($permKey, $inheritedPermissions, true); @endphp
+                        @php
+                            $isInherited = in_array($permKey, $inheritedPermissions, true);
+                            $isChecked = in_array($permKey, $selectedPermissions, true);
+                        @endphp
                         <label class="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1 text-xs transition hover:bg-slate-50">
                             <span class="flex min-w-0 items-center gap-2">
                                 <input type="checkbox"
                                        name="permissions[]"
                                        value="{{ $permKey }}"
+                                       @checked($isChecked)
                                        :checked="has('{{ $permKey }}')"
                                        @change="toggle('{{ $permKey }}')"
                                        class="h-4 w-4 rounded border-slate-300 text-indigo-600">
