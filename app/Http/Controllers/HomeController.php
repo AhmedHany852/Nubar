@@ -11,6 +11,8 @@ use App\Models\Group;
 use App\Models\HrEmployee;
 use App\Models\HrLeaveRequest;
 use App\Models\HrPayrollRun;
+use App\Models\ImportShipment;
+use App\Models\ImportSupplier;
 use App\Models\Setting;
 use App\Models\StoredFile;
 use App\Models\TreasuryAttachment;
@@ -48,6 +50,7 @@ class HomeController extends Controller
         $canHr = $user->canAccessHr();
         $canCrm = $user->canAccessCrm();
         $canTasks = $user->canAccessTasks();
+        $canImports = $user->canAccessImports();
 
         $canManageRoot = $isAdmin || $user->hasPermission('files.root_manage');
 
@@ -189,6 +192,23 @@ class HomeController extends Controller
             ];
         }
 
+        $importsOverview = null;
+        if ($canImports && Schema::hasTable('import_shipments')) {
+            $impAgg = ImportShipment::selectRaw("
+                SUM(CASE WHEN stage NOT IN ('received', 'cancelled') THEN 1 ELSE 0 END) as active_count,
+                SUM(CASE WHEN stage IN ('arrived_port', 'customs_clearance') THEN 1 ELSE 0 END) as clearance_count,
+                COALESCE(SUM(CASE WHEN stage != 'cancelled' THEN landed_cost_local ELSE 0 END), 0) as total_landed_local
+            ")->first();
+
+            $importsOverview = [
+                'active_count'       => (int) ($impAgg->active_count ?? 0),
+                'clearance_count'    => (int) ($impAgg->clearance_count ?? 0),
+                'total_landed_local' => (float) ($impAgg->total_landed_local ?? 0),
+                'suppliers_count'    => Schema::hasTable('import_suppliers') ? ImportSupplier::count() : 0,
+                'local_currency'     => Setting::importsConfig()['local_currency'],
+            ];
+        }
+
         $recentActivities = $user->hasPermission('admin.activity')
             ? ActivityLog::with('user')->latest()->limit(6)->get()
             : collect();
@@ -200,6 +220,7 @@ class HomeController extends Controller
             'canHr',
             'canCrm',
             'canTasks',
+            'canImports',
             'foldersCount',
             'filesCount',
             'storageHuman',
@@ -213,6 +234,7 @@ class HomeController extends Controller
             'hrOverview',
             'crmOverview',
             'tasksOverview',
+            'importsOverview',
             'recentActivities'
         ));
     }

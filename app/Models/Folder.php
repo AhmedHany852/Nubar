@@ -18,6 +18,7 @@ class Folder extends Model
     public const MODULE_HR = 'hr';
     public const MODULE_CRM = 'crm';
     public const MODULE_TASKS = 'tasks';
+    public const MODULE_IMPORTS = 'imports';
 
     public const MODULES = [
         self::MODULE_ARCHIVE  => 'عام (الملفات)',
@@ -25,6 +26,7 @@ class Folder extends Model
         self::MODULE_HR       => 'الموارد البشرية والمرتبات',
         self::MODULE_CRM      => 'المبيعات والـ CRM',
         self::MODULE_TASKS    => 'المهام والتاسكات',
+        self::MODULE_IMPORTS  => 'الاستيراد والشحن',
     ];
 
     private const MODULE_CATALOG = [
@@ -52,6 +54,11 @@ class Folder extends Model
             'label' => 'المهام والتاسكات',
             'icon'  => '✅',
             'badge' => 'border-emerald-200 bg-emerald-50 text-emerald-700',
+        ],
+        self::MODULE_IMPORTS => [
+            'label' => 'الاستيراد والشحن',
+            'icon'  => '🚢',
+            'badge' => 'border-cyan-200 bg-cyan-50 text-cyan-700',
         ],
     ];
 

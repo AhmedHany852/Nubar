@@ -71,6 +71,7 @@ class UserController extends Controller
             'can_access_hr'       => 'nullable|boolean',
             'can_access_crm'      => 'nullable|boolean',
             'can_access_tasks'    => 'nullable|boolean',
+            'can_access_imports'  => 'nullable|boolean',
         ]);
 
         $perms = PermissionCatalog::sanitize($data['permissions'] ?? [], $actor);
@@ -130,6 +131,7 @@ class UserController extends Controller
             'can_access_hr'       => 'nullable|boolean',
             'can_access_crm'      => 'nullable|boolean',
             'can_access_tasks'    => 'nullable|boolean',
+            'can_access_imports'  => 'nullable|boolean',
         ]);
 
         $isSelf = $user->is($actor);
@@ -168,6 +170,9 @@ class UserController extends Controller
                 }
                 if (User::hasTasksColumn()) {
                     $user->can_access_tasks = $request->boolean('can_access_tasks');
+                }
+                if (User::hasImportsColumn()) {
+                    $user->can_access_imports = $request->boolean('can_access_imports');
                 }
             }
         }
@@ -216,6 +221,9 @@ class UserController extends Controller
         }
         if (User::hasTasksColumn()) {
             $user->can_access_tasks = $request->boolean('can_access_tasks') || $hasAny('tasks');
+        }
+        if (User::hasImportsColumn()) {
+            $user->can_access_imports = $request->boolean('can_access_imports') || $hasAny('imports');
         }
     }
 

@@ -20,10 +20,15 @@ class TreasuryExcelController extends Controller
     public function export(Request $request, TreasuryExcelService $excel)
     {
         $sheetId = $request->query('sheet_id');
+        $isToday = $request->boolean('today');
+        $todayStr = now()->toDateString();
+        $dateFrom = $isToday ? $todayStr : $request->query('date_from');
+        $dateTo = $isToday ? $todayStr : $request->query('date_to');
+
         $lines = TreasuryLine::query()
             ->when($sheetId, fn ($q) => $q->where('sheet_id', $sheetId))
-            ->when($request->filled('date_from'), fn ($q) => $q->whereDate('entry_date', '>=', $request->query('date_from')))
-            ->when($request->filled('date_to'), fn ($q) => $q->whereDate('entry_date', '<=', $request->query('date_to')))
+            ->when(filled($dateFrom), fn ($q) => $q->whereDate('entry_date', '>=', $dateFrom))
+            ->when(filled($dateTo), fn ($q) => $q->whereDate('entry_date', '<=', $dateTo))
             ->when($request->filled('sector'), fn ($q) => $q->where('sector', $request->query('sector')))
             ->when($request->filled('management'), fn ($q) => $q->where('management', $request->query('management')))
             ->when($request->filled('department'), fn ($q) => $q->where('department', $request->query('department')))
@@ -52,9 +57,14 @@ class TreasuryExcelController extends Controller
         $tmp = tempnam(sys_get_temp_dir(), 'treasury_export_') . '.xlsx';
         $excel->exportLines($lines, $tmp);
 
-        ActivityLog::record('treasury_exported', null, ['count' => $lines->count()]);
+        ActivityLog::record('treasury_exported', null, [
+            'count' => $lines->count(),
+            'today' => $isToday,
+        ]);
 
-        return response()->download($tmp, 'treasury-ledger-' . now()->format('Y-m-d') . '.xlsx')->deleteFileAfterSend(true);
+        $filename = ($isToday ? 'treasury-today-' : 'treasury-ledger-') . $todayStr . '.xlsx';
+
+        return response()->download($tmp, $filename)->deleteFileAfterSend(true);
     }
 
     public function template(TreasuryExcelService $excel)

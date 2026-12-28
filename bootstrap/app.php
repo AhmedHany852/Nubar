@@ -24,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'hr'       => \App\Http\Middleware\EnsureHrAccess::class,
             'crm'      => \App\Http\Middleware\EnsureCrmAccess::class,
             'tasks'    => \App\Http\Middleware\EnsureTasksAccess::class,
+            'imports'  => \App\Http\Middleware\EnsureImportsAccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

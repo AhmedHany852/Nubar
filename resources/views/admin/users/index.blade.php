@@ -41,6 +41,7 @@
                 <th class="px-4 py-3 text-start">{{ __('الموارد البشرية') }}</th>
                 <th class="px-4 py-3 text-start">{{ __('CRM') }}</th>
                 <th class="px-4 py-3 text-start">{{ __('المهام') }}</th>
+                <th class="px-4 py-3 text-start">{{ __('الاستيراد') }}</th>
                 <th class="px-4 py-3 text-start">{{ __('المجموعات') }}</th>
                 <th class="px-4 py-3 text-start">{{ __('آخر دخول') }}</th>
                 <th class="px-4 py-3 text-start">{{ __('الحالة') }}</th>
@@ -83,6 +84,13 @@
                     </td>
                     <td class="px-4 py-3 text-xs">
                         @if ($u->canAccessTasks())
+                            <span class="text-emerald-700">{{ __('مسموح') }}</span>
+                        @else
+                            <span class="text-slate-400">—</span>
+                        @endif
+                    </td>
+                    <td class="px-4 py-3 text-xs">
+                        @if ($u->canAccessImports())
                             <span class="text-emerald-700">{{ __('مسموح') }}</span>
                         @else
                             <span class="text-slate-400">—</span>

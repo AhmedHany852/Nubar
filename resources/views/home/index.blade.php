@@ -54,6 +54,13 @@
                         <span>{{ __('مسار الصفقات CRM') }}</span>
                     </a>
                 @endif
+                @if ($user->hasPermission('imports.shipments'))
+                    <a href="{{ route('imports.shipments.index') }}"
+                       class="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                        <span>🚢</span>
+                        <span>{{ __('الاستيراد والشحن') }}</span>
+                    </a>
+                @endif
                 @if ($user->hasPermission('tasks.followups'))
                     <a href="{{ route('tasks.followups') }}"
                        class="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50">
@@ -153,6 +160,23 @@
             </a>
         @endif
 
+        @if (($canImports ?? false) && ($importsOverview ?? null))
+            <a href="{{ route('imports.shipments.index') }}"
+               class="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-slate-300 hover:shadow">
+                <div class="flex items-center justify-between text-xs font-semibold text-slate-500">
+                    <span>{{ __('الاستيراد والشحن') }}</span>
+                    <span class="rounded-lg bg-cyan-50 px-2 py-0.5 text-[11px] font-bold text-cyan-700" dir="ltr">{{ $importsOverview['local_currency'] }}</span>
+                </div>
+                <div class="mt-3 text-2xl font-bold text-slate-900 tabular-nums" dir="ltr">
+                    {{ number_format($importsOverview['total_landed_local'], 0) }}
+                </div>
+                <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+                    <span>{{ $importsOverview['active_count'] }} {{ __('شحنة جارية') }} · {{ $importsOverview['clearance_count'] }} {{ __('تخليص') }}</span>
+                    <span class="font-semibold text-brand group-hover:underline">{{ __('الشحنات') }}</span>
+                </div>
+            </a>
+        @endif
+
         @if (($canTasks ?? false) && ($tasksOverview ?? null))
             <a href="{{ route('tasks.followups') }}"
                class="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-slate-300 hover:shadow">
@@ -204,6 +228,7 @@
             + ($canTreasury && $treasuryOverview ? 1 : 0)
             + ($canHr && $hrOverview ? 1 : 0)
             + (($canCrm ?? false) && ($crmOverview ?? null) ? 1 : 0)
+            + (($canImports ?? false) && ($importsOverview ?? null) ? 1 : 0)
             + (($canTasks ?? false) && ($tasksOverview ?? null) ? 1 : 0)
             + ($adminOverview ? 1 : 0);
     @endphp
@@ -362,6 +387,49 @@
                         <a href="{{ route('crm.analytics') }}"
                            class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                             📈 {{ __('إحصائيات CRM') }}
+                        </a>
+                    @endif
+                </div>
+            </div>
+        @endif
+
+        {{-- Imports Module Card --}}
+        @if (($canImports ?? false) && ($importsOverview ?? null))
+            <div class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div>
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-50 text-xl">🚢</span>
+                            <div>
+                                <h2 class="text-base font-bold text-slate-900">{{ __('إدارة الاستيراد والشحن والجمارك') }}</h2>
+                                <p class="text-xs text-slate-400">{{ $importsOverview['active_count'] }} {{ __('شحنة جارية') }} · {{ $importsOverview['suppliers_count'] }} {{ __('مورد خارجي') }}</p>
+                            </div>
+                        </div>
+                        <span class="rounded-lg bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-700 tabular-nums" dir="ltr">
+                            {{ number_format($importsOverview['total_landed_local'], 0) }} {{ $importsOverview['local_currency'] }}
+                        </span>
+                    </div>
+                    <p class="mt-3 text-xs leading-5 text-slate-500">
+                        {{ __('متابعة الشحنات البحرية والجوية، البوليصة والـ ACID، التخليص الجمركي، حساب التكلفة الإجمالية، والترحيل للخزنة.') }}
+                    </p>
+                </div>
+                <div class="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+                    @if ($user->hasPermission('imports.shipments'))
+                        <a href="{{ route('imports.shipments.index') }}"
+                           class="btn-brand inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold">
+                            🚢 {{ __('مسار الشحنات') }}
+                        </a>
+                    @endif
+                    @if ($user->hasPermission('imports.suppliers'))
+                        <a href="{{ route('imports.suppliers.index') }}"
+                           class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                            🌐 {{ __('الموردون') }}
+                        </a>
+                    @endif
+                    @if ($user->hasPermission('imports.analytics'))
+                        <a href="{{ route('imports.analytics') }}"
+                           class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                            📊 {{ __('إحصائيات الاستيراد') }}
                         </a>
                     @endif
                 </div>

@@ -92,12 +92,20 @@
                 <span>{{ __('استيراد Excel') }}</span>
             </button>
 
-            <a href="{{ route('treasury.excel.export', request()->query()) }}"
+            <a href="{{ route('treasury.excel.export', array_merge(request()->query(), array_filter(['sheet_id' => $activeSheet?->id]))) }}"
                class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0">
                 <svg class="h-3.5 w-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
                 </svg>
                 <span>{{ __('تصدير Excel') }}</span>
+            </a>
+
+            <a href="{{ route('treasury.excel.export', array_merge(request()->except('date_from', 'date_to', 'page'), array_filter(['sheet_id' => $activeSheet?->id, 'today' => 1]))) }}"
+               class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 whitespace-nowrap shrink-0">
+                <svg class="h-3.5 w-3.5 text-emerald-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
+                </svg>
+                <span>{{ __('تصدير يومية اليوم') }}</span>
             </a>
 
             <a href="{{ route('treasury.excel.template') }}"
@@ -283,6 +291,10 @@
         </div>
         <div class="flex gap-2">
             <button class="btn-brand h-10 flex-1 rounded-lg px-4 text-sm font-semibold whitespace-nowrap">{{ __('تصفية') }}</button>
+            <a href="{{ route('treasury.index', array_filter(['sheet_id' => $activeSheet?->id, 'date_from' => now()->toDateString(), 'date_to' => now()->toDateString()])) }}"
+               class="inline-flex h-10 items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-sm font-semibold text-emerald-900 hover:bg-emerald-100 whitespace-nowrap">
+                {{ __('اليوم') }}
+            </a>
             <a href="{{ route('treasury.index', array_filter(['sheet_id' => $activeSheet?->id])) }}"
                class="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap">
                 {{ __('إعادة ضبط') }}

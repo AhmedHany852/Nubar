@@ -52,6 +52,11 @@ class Setting extends Model
         'tasks_stale_days'               => '3',
         'tasks_default_due_hours'        => '48',
         'tasks_auto_progress_from_checklist' => '1',
+        'imports_default_currency'       => 'USD',
+        'imports_local_currency'         => 'EGP',
+        'imports_default_exchange_rate'  => '50',
+        'imports_default_port'           => 'ميناء الإسكندرية',
+        'imports_default_incoterm'       => 'CIF',
     ];
 
     public const COLOR_PRESETS = [
@@ -203,6 +208,17 @@ class Setting extends Model
             'stale_days'                   => max(1, (int) static::read('tasks_stale_days', 3)),
             'default_due_hours'            => max(1, (int) static::read('tasks_default_due_hours', 48)),
             'auto_progress_from_checklist' => (string) static::read('tasks_auto_progress_from_checklist', '1') === '1',
+        ];
+    }
+
+    public static function importsConfig(): array
+    {
+        return [
+            'default_currency'      => strtoupper((string) static::read('imports_default_currency', 'USD')),
+            'local_currency'        => strtoupper((string) static::read('imports_local_currency', 'EGP')),
+            'default_exchange_rate' => max(0.0001, (float) static::read('imports_default_exchange_rate', 50)),
+            'default_port'          => (string) static::read('imports_default_port', 'ميناء الإسكندرية'),
+            'default_incoterm'      => strtoupper((string) static::read('imports_default_incoterm', 'CIF')),
         ];
     }
 }

@@ -80,6 +80,19 @@ class PermissionCatalog
                 'tasks.settings'  => 'إعدادات المهام',
             ],
         ],
+        'imports' => [
+            'label'      => 'الاستيراد والشحن والجمارك',
+            'icon'       => '🚢',
+            'super_only' => false,
+            'items'      => [
+                'imports.shipments' => 'الشحنات وملفات الاستيراد',
+                'imports.bank'      => 'مستندات البنك والاعتمادات',
+                'imports.suppliers' => 'الموردون الخارجيون',
+                'imports.costs'     => 'التكاليف والترحيل للخزنة',
+                'imports.analytics' => 'إحصائيات الاستيراد',
+                'imports.settings'  => 'إعدادات الاستيراد',
+            ],
+        ],
         'admin' => [
             'label'      => 'الإدارة والصلاحيات',
             'icon'       => '🛡️',
@@ -115,6 +128,7 @@ class PermissionCatalog
                 Folder::MODULE_HR,
                 Folder::MODULE_CRM,
                 Folder::MODULE_TASKS,
+                Folder::MODULE_IMPORTS,
             ];
 
             foreach (Folder::registeredModules() as $slug => $meta) {

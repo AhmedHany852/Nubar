@@ -10,6 +10,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Hr;
 use App\Http\Controllers\IconController;
 use App\Http\Controllers\ImpersonationController;
+use App\Http\Controllers\Imports;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\LookupController;
 use App\Http\Controllers\ProfileController;
@@ -323,6 +324,57 @@ Route::middleware(['auth', 'active', 'tasks'])->prefix('tasks')->name('tasks.')-
     Route::middleware('perm:tasks.followups,tasks.board')->group(function () {
         Route::post('/{task}/followups', [Tasks\TaskFollowupController::class, 'store'])->whereNumber('task')->name('followups.store');
         Route::delete('/{task}/followups/{followup}', [Tasks\TaskFollowupController::class, 'destroy'])->whereNumber('task')->whereNumber('followup')->name('followups.destroy');
+    });
+});
+
+Route::middleware(['auth', 'active', 'imports'])->prefix('imports')->name('imports.')->group(function () {
+    Route::post('/quick-supplier', [Imports\ImportSupplierController::class, 'quickStore'])->name('suppliers.quick');
+    Route::get('/analytics', [Imports\ImportAnalyticsController::class, 'index'])->middleware('perm:imports.analytics')->name('analytics');
+
+    Route::middleware('perm:imports.settings')->group(function () {
+        Route::get('/settings', [Imports\ImportSettingsController::class, 'index'])->name('settings.index');
+        Route::put('/settings', [Imports\ImportSettingsController::class, 'update'])->name('settings.update');
+    });
+
+    Route::middleware('perm:imports.suppliers')->prefix('suppliers')->name('suppliers.')->group(function () {
+        Route::get('/', [Imports\ImportSupplierController::class, 'index'])->name('index');
+        Route::post('/', [Imports\ImportSupplierController::class, 'store'])->name('store');
+        Route::put('/{supplier}', [Imports\ImportSupplierController::class, 'update'])->whereNumber('supplier')->name('update');
+        Route::delete('/{supplier}', [Imports\ImportSupplierController::class, 'destroy'])->whereNumber('supplier')->name('destroy');
+    });
+
+    Route::middleware('perm:imports.shipments')->group(function () {
+        Route::get('/', [Imports\ImportShipmentController::class, 'index'])->name('shipments.index');
+        Route::get('/export', [Imports\ImportShipmentController::class, 'exportCsv'])->name('shipments.export');
+        Route::post('/shipments', [Imports\ImportShipmentController::class, 'store'])->name('shipments.store');
+        Route::get('/shipments/{shipment}', [Imports\ImportShipmentController::class, 'show'])->whereNumber('shipment')->name('shipments.show');
+        Route::put('/shipments/{shipment}', [Imports\ImportShipmentController::class, 'update'])->whereNumber('shipment')->name('shipments.update');
+        Route::patch('/shipments/{shipment}/stage', [Imports\ImportShipmentController::class, 'moveStage'])->whereNumber('shipment')->name('shipments.stage');
+        Route::delete('/shipments/{shipment}', [Imports\ImportShipmentController::class, 'destroy'])->whereNumber('shipment')->name('shipments.destroy');
+
+        Route::post('/shipments/{shipment}/items', [Imports\ImportShipmentController::class, 'storeItem'])->whereNumber('shipment')->name('shipments.items.store');
+        Route::delete('/shipments/{shipment}/items/{item}', [Imports\ImportShipmentController::class, 'destroyItem'])->whereNumber('shipment')->whereNumber('item')->name('shipments.items.destroy');
+
+        Route::post('/shipments/{shipment}/attachments', [Imports\ImportShipmentController::class, 'uploadAttachment'])->whereNumber('shipment')->name('shipments.attachments.store');
+        Route::get('/shipments/{shipment}/attachments/{attachment}/download', [Imports\ImportShipmentController::class, 'downloadAttachment'])->whereNumber('shipment')->whereNumber('attachment')->name('shipments.attachments.download');
+        Route::delete('/shipments/{shipment}/attachments/{attachment}', [Imports\ImportShipmentController::class, 'destroyAttachment'])->whereNumber('shipment')->whereNumber('attachment')->name('shipments.attachments.destroy');
+    });
+
+    Route::middleware('perm:imports.bank')->prefix('bank-documents')->name('bank.')->group(function () {
+        Route::get('/', [Imports\ImportBankDocumentController::class, 'index'])->name('index');
+        Route::get('/export', [Imports\ImportBankDocumentController::class, 'exportCsv'])->name('export');
+        Route::post('/', [Imports\ImportBankDocumentController::class, 'store'])->name('store');
+        Route::put('/{bankDocument}', [Imports\ImportBankDocumentController::class, 'update'])->whereNumber('bankDocument')->name('update');
+        Route::patch('/{bankDocument}/link', [Imports\ImportBankDocumentController::class, 'linkShipment'])->whereNumber('bankDocument')->name('link');
+        Route::post('/{bankDocument}/treasury', [Imports\ImportBankDocumentController::class, 'postToTreasury'])->whereNumber('bankDocument')->name('treasury');
+        Route::get('/{bankDocument}/download', [Imports\ImportBankDocumentController::class, 'download'])->whereNumber('bankDocument')->name('download');
+        Route::delete('/{bankDocument}', [Imports\ImportBankDocumentController::class, 'destroy'])->whereNumber('bankDocument')->name('destroy');
+    });
+
+    Route::middleware('perm:imports.costs')->group(function () {
+        Route::post('/shipments/{shipment}/costs', [Imports\ImportShipmentController::class, 'storeCost'])->whereNumber('shipment')->name('shipments.costs.store');
+        Route::post('/shipments/{shipment}/costs/{cost}/treasury', [Imports\ImportShipmentController::class, 'postCostToTreasury'])->whereNumber('shipment')->whereNumber('cost')->name('shipments.costs.treasury');
+        Route::delete('/shipments/{shipment}/costs/{cost}', [Imports\ImportShipmentController::class, 'destroyCost'])->whereNumber('shipment')->whereNumber('cost')->name('shipments.costs.destroy');
     });
 });
 

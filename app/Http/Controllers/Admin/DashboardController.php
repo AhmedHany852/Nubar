@@ -21,6 +21,7 @@ class DashboardController extends Controller
             'treasury_users' => User::where('can_access_treasury', true)->count(),
             'home_users'     => User::hasHomeColumn() ? User::where('can_access_home', true)->count() : 0,
             'hr_users'       => User::hasHrColumn() ? User::where('can_access_hr', true)->count() : 0,
+            'imports_users'  => User::hasImportsColumn() ? User::where('can_access_imports', true)->count() : 0,
             'groups'         => Group::count(),
             'folders'        => Folder::count(),
             'files'          => StoredFile::count(),

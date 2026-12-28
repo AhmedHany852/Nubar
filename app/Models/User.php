@@ -21,7 +21,7 @@ class User extends Authenticatable
     public const ROLE_ADMIN = 'admin';
     public const ROLE_USER  = 'user';
 
-    protected $fillable = ['name', 'email', 'password', 'locale', 'can_access_treasury', 'can_access_home', 'can_access_hr', 'can_access_crm', 'can_access_tasks', 'permissions'];
+    protected $fillable = ['name', 'email', 'password', 'locale', 'can_access_treasury', 'can_access_home', 'can_access_hr', 'can_access_crm', 'can_access_tasks', 'can_access_imports', 'permissions'];
 
     protected $hidden = ['password', 'remember_token'];
 
@@ -29,6 +29,7 @@ class User extends Authenticatable
     private static ?bool $hrColumnCache = null;
     private static ?bool $crmColumnCache = null;
     private static ?bool $tasksColumnCache = null;
+    private static ?bool $importsColumnCache = null;
     private static ?bool $permissionsColumnCache = null;
     private ?array $resolvedPermissionsCache = null;
 
@@ -44,6 +45,7 @@ class User extends Authenticatable
             'can_access_hr'       => 'boolean',
             'can_access_crm'      => 'boolean',
             'can_access_tasks'    => 'boolean',
+            'can_access_imports'  => 'boolean',
             'permissions'         => 'array',
         ];
     }
@@ -135,6 +137,28 @@ class User extends Authenticatable
         }
     }
 
+    public static function hasImportsColumn(): bool
+    {
+        if (self::$importsColumnCache === true) {
+            return true;
+        }
+
+        try {
+            if (Schema::hasColumn('users', 'can_access_imports')) {
+                return self::$importsColumnCache = true;
+            }
+
+            Schema::table('users', function (Blueprint $table) {
+                $after = Schema::hasColumn('users', 'can_access_tasks') ? 'can_access_tasks' : 'can_access_treasury';
+                $table->boolean('can_access_imports')->default(false)->after($after);
+            });
+
+            return self::$importsColumnCache = Schema::hasColumn('users', 'can_access_imports');
+        } catch (\Throwable) {
+            return self::$importsColumnCache = false;
+        }
+    }
+
     public static function hasPermissionsColumn(): bool
     {
         if (self::$permissionsColumnCache === true) {
@@ -194,11 +218,14 @@ class User extends Authenticatable
             if (self::hasTasksColumn() && (bool) $this->can_access_tasks) {
                 $direct = array_merge($direct, PermissionCatalog::moduleKeys('tasks'));
             }
+            if (self::hasImportsColumn() && (bool) $this->can_access_imports) {
+                $direct = array_merge($direct, PermissionCatalog::moduleKeys('imports'));
+            }
         }
 
         try {
             foreach (array_keys(Folder::registeredModules()) as $slug) {
-                if (in_array($slug, [Folder::MODULE_ARCHIVE, Folder::MODULE_TREASURY, Folder::MODULE_HR, Folder::MODULE_CRM, Folder::MODULE_TASKS], true)) {
+                if (in_array($slug, [Folder::MODULE_ARCHIVE, Folder::MODULE_TREASURY, Folder::MODULE_HR, Folder::MODULE_CRM, Folder::MODULE_TASKS, Folder::MODULE_IMPORTS], true)) {
                     continue;
                 }
                 $col = 'can_access_' . \Illuminate\Support\Str::snake($slug);
@@ -297,6 +324,11 @@ class User extends Authenticatable
     public function canAccessTasks(): bool
     {
         return $this->hasAnyPermission(PermissionCatalog::moduleKeys('tasks'));
+    }
+
+    public function canAccessImports(): bool
+    {
+        return $this->hasAnyPermission(PermissionCatalog::moduleKeys('imports'));
     }
 
     public function canAccessModule(string $module): bool

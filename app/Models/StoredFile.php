@@ -15,6 +15,7 @@ class StoredFile extends Model
 
     public const MODULE_ARCHIVE = 'archive';
     public const MODULE_TREASURY = 'treasury';
+    public const MODULE_IMPORTS = 'imports';
 
     protected $fillable = [
         'folder_id', 'module', 'name', 'name_en', 'normalized_name', 'path', 'mime_type', 'extension',

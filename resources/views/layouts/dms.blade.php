@@ -143,7 +143,7 @@
         function dmsSidebarNav(visibleKeys, activeKey) {
             var ORDER_KEY = 'nubar.sidebar.order.v1';
             var OPEN_KEY = 'nubar.sidebar.open.v1';
-            var DEFAULT_ORDER = ['core', 'treasury', 'hr', 'crm', 'tasks', 'folders', 'admin', 'super'];
+            var DEFAULT_ORDER = ['core', 'treasury', 'hr', 'crm', 'imports', 'tasks', 'folders', 'admin', 'super'];
 
             var savedOrder = [];
             try {
@@ -294,6 +294,7 @@
     if ($me->canAccessTreasury()) $visibleSidebarModules[] = 'treasury';
     if ($me->canAccessHr()) $visibleSidebarModules[] = 'hr';
     if ($me->canAccessCrm()) $visibleSidebarModules[] = 'crm';
+    if ($me->canAccessImports()) $visibleSidebarModules[] = 'imports';
     if ($me->canAccessTasks()) $visibleSidebarModules[] = 'tasks';
     if (isset($rootFolders) && $rootFolders->isNotEmpty()) $visibleSidebarModules[] = 'folders';
     if ($canAdminModule) $visibleSidebarModules[] = 'admin';
@@ -306,6 +307,8 @@
         $activeSidebarModule = 'hr';
     } elseif (request()->routeIs('crm.*')) {
         $activeSidebarModule = 'crm';
+    } elseif (request()->routeIs('imports.*')) {
+        $activeSidebarModule = 'imports';
     } elseif (request()->routeIs('tasks.*')) {
         $activeSidebarModule = 'tasks';
     } elseif (request()->routeIs('folders.show') && request()->route('folder') && in_array('folders', $visibleSidebarModules, true)) {
@@ -617,6 +620,65 @@
                         @if ($me->hasPermission('crm.settings'))
                             <a href="{{ route('crm.settings.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('crm.settings.*') ? 'dms-nav-active' : $navLinkIdle }}">
                                 <span>⚙️</span><span class="truncate">{{ __('إعدادات الـ CRM') }}</span>
+                            </a>
+                        @endif
+                    </div>
+                </section>
+            @endif
+
+            {{-- Module: Imports --}}
+            @if ($me->canAccessImports())
+                <section :style="'order:' + modOrder('imports')"
+                         :class="isOpen('imports') || activeKey === 'imports' ? 'border-slate-200/90 bg-white shadow-xs' : 'border-slate-200/60 bg-slate-50/60 hover:border-slate-300/80 hover:bg-white'"
+                         class="group shrink-0 overflow-hidden rounded-xl border transition-all duration-150">
+                    <div class="flex select-none items-center gap-1 px-2 py-2">
+                        <button type="button" @click="toggleMod('imports')" class="flex min-w-0 flex-1 items-center gap-2 text-start">
+                            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-cyan-200/80 bg-cyan-50 text-sm">🚢</span>
+                            <span class="truncate text-xs font-bold tracking-tight text-slate-800">{{ __('الاستيراد والشحن') }}</span>
+                            @if ($activeSidebarModule === 'imports')
+                                <span class="h-1.5 w-1.5 shrink-0 rounded-full" style="background-color: var(--brand)"></span>
+                            @endif
+                        </button>
+                        <div class="flex shrink-0 items-center gap-0.5">
+                            <div class="flex items-center rounded-md bg-slate-100/70 p-0.5 opacity-65 transition group-hover:opacity-100">
+                                <button type="button" @click.stop="moveMod('imports', -1)" :disabled="isFirstVisible('imports')" title="{{ __('تحريك لأعلى') }}"
+                                        class="flex h-5 w-5 items-center justify-center rounded text-slate-500 hover:bg-white hover:text-slate-900 disabled:pointer-events-none disabled:opacity-25">
+                                    <svg class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 17a.75.75 0 01-.75-.75V5.612L5.29 9.77a.75.75 0 01-1.08-1.04l5.25-5.5a.75.75 0 011.08 0l5.25 5.5a.75.75 0 11-1.08 1.04l-3.96-4.158V16.25A.75.75 0 0110 17z" clip-rule="evenodd"/></svg>
+                                </button>
+                                <button type="button" @click.stop="moveMod('imports', 1)" :disabled="isLastVisible('imports')" title="{{ __('تحريك لأسفل') }}"
+                                        class="flex h-5 w-5 items-center justify-center rounded text-slate-500 hover:bg-white hover:text-slate-900 disabled:pointer-events-none disabled:opacity-25">
+                                    <svg class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 3a.75.75 0 01.75.75v10.638l3.96-4.158a.75.75 0 111.08 1.04l-5.25 5.5a.75.75 0 01-1.08 0l-5.25-5.5a.75.75 0 111.08-1.04l3.96 4.158V3.75A.75.75 0 0110 3z" clip-rule="evenodd"/></svg>
+                                </button>
+                            </div>
+                            <button type="button" @click="toggleMod('imports')" class="flex h-6 w-5 items-center justify-center rounded text-slate-400 hover:text-slate-700">
+                                <svg class="h-3.5 w-3.5 transition-transform duration-150" :class="isOpen('imports') ? 'rotate-180' : ''" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div x-show="isOpen('imports')" x-cloak class="space-y-0.5 border-t border-slate-100 bg-white px-1.5 py-1.5">
+                        @if ($me->hasPermission('imports.shipments'))
+                            <a href="{{ route('imports.shipments.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('imports.shipments.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🚢</span><span class="truncate">{{ __('الشحنات وملفات الاستيراد') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('imports.bank'))
+                            <a href="{{ route('imports.bank.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('imports.bank.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🏦</span><span class="truncate">{{ __('مستندات البنك والاعتمادات') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('imports.suppliers'))
+                            <a href="{{ route('imports.suppliers.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('imports.suppliers.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🌐</span><span class="truncate">{{ __('الموردون الخارجيون') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('imports.analytics'))
+                            <a href="{{ route('imports.analytics') }}" class="{{ $navLinkBase }} {{ request()->routeIs('imports.analytics') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>📊</span><span class="truncate">{{ __('إحصائيات الاستيراد') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasPermission('imports.settings'))
+                            <a href="{{ route('imports.settings.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('imports.settings.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>⚙️</span><span class="truncate">{{ __('إعدادات الاستيراد') }}</span>
                             </a>
                         @endif
                     </div>
@@ -1028,6 +1090,37 @@
                             @endif
                             @if ($me->hasPermission('crm.settings'))
                                 <a href="{{ route('crm.settings.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">⚙️ {{ __('إعدادات الـ CRM') }}</a>
+                            @endif
+                        </div>
+                    </div>
+                @endif
+
+                @if ($me->canAccessImports())
+                    <div :style="'order:' + modOrder('imports')" class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                        <div class="flex items-center justify-between px-3 py-2">
+                            <button type="button" @click="toggleMod('imports')" class="flex flex-1 items-center gap-2 text-start text-xs font-bold text-slate-800">
+                                <span>🚢</span><span>{{ __('الاستيراد والشحن') }}</span>
+                            </button>
+                            <div class="flex items-center gap-1">
+                                <button type="button" @click.stop="moveMod('imports', -1)" :disabled="isFirstVisible('imports')" class="rounded px-1 text-xs text-slate-400 disabled:opacity-25">↑</button>
+                                <button type="button" @click.stop="moveMod('imports', 1)" :disabled="isLastVisible('imports')" class="rounded px-1 text-xs text-slate-400 disabled:opacity-25">↓</button>
+                            </div>
+                        </div>
+                        <div x-show="isOpen('imports')" class="grid grid-cols-2 gap-1.5 border-t border-slate-100 p-2">
+                            @if ($me->hasPermission('imports.shipments'))
+                                <a href="{{ route('imports.shipments.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🚢 {{ __('الشحنات') }}</a>
+                            @endif
+                            @if ($me->hasPermission('imports.bank'))
+                                <a href="{{ route('imports.bank.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🏦 {{ __('مستندات البنك') }}</a>
+                            @endif
+                            @if ($me->hasPermission('imports.suppliers'))
+                                <a href="{{ route('imports.suppliers.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🌐 {{ __('الموردون') }}</a>
+                            @endif
+                            @if ($me->hasPermission('imports.analytics'))
+                                <a href="{{ route('imports.analytics') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📊 {{ __('إحصائيات الاستيراد') }}</a>
+                            @endif
+                            @if ($me->hasPermission('imports.settings'))
+                                <a href="{{ route('imports.settings.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">⚙️ {{ __('إعدادات الاستيراد') }}</a>
                             @endif
                         </div>
                     </div>
