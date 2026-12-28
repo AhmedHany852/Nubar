@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Tracks a cash custody (petty cash) issued to a sub-treasury or an employee and its settlements.
@@ -25,12 +26,26 @@ class TreasuryCustody extends Model
     public const STATUS_OPEN = 'open';
     public const STATUS_PARTIAL = 'partial';
     public const STATUS_SETTLED = 'settled';
+    public const STATUS_REJECTED = 'rejected';
 
     public const STATUSES = [
-        self::STATUS_OPEN    => 'مفتوحة',
-        self::STATUS_PARTIAL => 'مسوّاة جزئياً',
-        self::STATUS_SETTLED => 'مسوّاة بالكامل',
+        self::STATUS_OPEN     => 'مفتوحة',
+        self::STATUS_PARTIAL  => 'مسوّاة جزئياً',
+        self::STATUS_SETTLED  => 'مسوّاة بالكامل',
+        self::STATUS_REJECTED => 'مرفوضة',
     ];
+
+    public const ACCEPT_PENDING = 'pending';
+    public const ACCEPT_ACCEPTED = 'accepted';
+    public const ACCEPT_REJECTED = 'rejected';
+
+    public const ACCEPTANCE_STATUSES = [
+        self::ACCEPT_PENDING  => 'بانتظار الاستلام',
+        self::ACCEPT_ACCEPTED => 'مقبولة ومستلمة',
+        self::ACCEPT_REJECTED => 'مرفوضة',
+    ];
+
+    private static ?bool $acceptanceColumnsCache = null;
 
     protected $fillable = [
         'custody_code',
@@ -53,6 +68,12 @@ class TreasuryCustody extends Model
         'returned_cash_amount',
         'remaining_amount',
         'status',
+        'acceptance_status',
+        'accepted_by',
+        'accepted_at',
+        'rejected_by',
+        'rejected_at',
+        'rejection_reason',
         'purpose',
         'notes',
         'issue_source_line_id',
@@ -72,7 +93,22 @@ class TreasuryCustody extends Model
             'sector_manager_user_ids' => 'array',
             'sector_managers'         => 'array',
             'routed_through_sector'   => 'boolean',
+            'accepted_at'             => 'datetime',
+            'rejected_at'             => 'datetime',
         ];
+    }
+
+    public static function hasAcceptanceColumns(): bool
+    {
+        if (self::$acceptanceColumnsCache !== null) {
+            return self::$acceptanceColumnsCache;
+        }
+
+        try {
+            return self::$acceptanceColumnsCache = Schema::hasColumn('treasury_custodies', 'acceptance_status');
+        } catch (\Throwable) {
+            return self::$acceptanceColumnsCache = false;
+        }
     }
 
     public function sourceSheet(): BelongsTo
@@ -102,7 +138,7 @@ class TreasuryCustody extends Model
 
     public function getDisplaySectorHeadNameAttribute(): string
     {
-        return trim((string) ($this->sector_head_name ?: $this->sectorHead?->name ?: ''));
+        return trim((string) ($this->sector_head_name ?: $this->sectorHead?->display_label_with_title ?: ''));
     }
 
     public function getSectorManagersListAttribute(): array
@@ -143,6 +179,113 @@ class TreasuryCustody extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function acceptedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'accepted_by');
+    }
+
+    public function rejectedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rejected_by');
+    }
+
+    public function isPendingAcceptance(): bool
+    {
+        return ($this->acceptance_status ?? self::ACCEPT_ACCEPTED) === self::ACCEPT_PENDING;
+    }
+
+    public function isAccepted(): bool
+    {
+        return ($this->acceptance_status ?? self::ACCEPT_ACCEPTED) === self::ACCEPT_ACCEPTED;
+    }
+
+    public function isRejected(): bool
+    {
+        return ($this->acceptance_status ?? self::ACCEPT_ACCEPTED) === self::ACCEPT_REJECTED
+            || $this->status === self::STATUS_REJECTED;
+    }
+
+    public function isAssignedToUser(User $user): bool
+    {
+        $uid = (int) $user->id;
+        if ($uid <= 0) {
+            return false;
+        }
+
+        if ((int) $this->holder_user_id === $uid) {
+            return true;
+        }
+
+        if ((int) $this->sector_head_user_id === $uid) {
+            return true;
+        }
+
+        $emp = $this->relationLoaded('employee') ? $this->employee : $this->employee()->first(['id', 'user_id', 'email']);
+        if ($emp) {
+            if ((int) $emp->user_id === $uid) {
+                return true;
+            }
+            if (!$emp->user_id && filled($emp->email) && filled($user->email)
+                && mb_strtolower(trim($emp->email), 'UTF-8') === mb_strtolower(trim($user->email), 'UTF-8')) {
+                return true;
+            }
+        }
+
+        if ($this->holder_type === self::HOLDER_SHEET) {
+            $sheet = $this->relationLoaded('targetSheet') ? $this->targetSheet : $this->targetSheet()->first(['id', 'custodian_user_id', 'sector_head_user_id']);
+            if ($sheet) {
+                if ((int) $sheet->custodian_user_id === $uid || (int) $sheet->sector_head_user_id === $uid) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    public function scopeAssignedToUser($query, User $user)
+    {
+        $uid = (int) $user->id;
+        $email = filled($user->email) ? mb_strtolower(trim((string) $user->email), 'UTF-8') : '';
+
+        return $query->where(function ($w) use ($uid, $email) {
+            $w->where('holder_user_id', $uid)
+                ->orWhere('sector_head_user_id', $uid)
+                ->orWhereHas('employee', function ($e) use ($uid, $email) {
+                    $e->where('user_id', $uid);
+                    if ($email !== '') {
+                        $e->orWhere(function ($em) use ($email) {
+                            $em->whereNull('user_id')
+                                ->whereRaw('LOWER(TRIM(email)) = ?', [$email]);
+                        });
+                    }
+                })
+                ->orWhere(function ($sh) use ($uid) {
+                    $sh->where('holder_type', self::HOLDER_SHEET)
+                        ->whereHas('targetSheet', function ($t) use ($uid) {
+                            $t->where('custodian_user_id', $uid)
+                                ->orWhere('sector_head_user_id', $uid);
+                        });
+                });
+        });
+    }
+
+    public static function pendingCountForUser(User $user): int
+    {
+        if (!self::hasAcceptanceColumns()) {
+            return 0;
+        }
+
+        try {
+            return (int) static::query()
+                ->where('acceptance_status', self::ACCEPT_PENDING)
+                ->assignedToUser($user)
+                ->count();
+        } catch (\Throwable) {
+            return 0;
+        }
     }
 
     public function getDisplayHolderNameAttribute(): string

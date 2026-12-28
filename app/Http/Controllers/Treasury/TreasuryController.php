@@ -258,7 +258,8 @@ class TreasuryController extends Controller
         $headUserId = $data['sector_head_user_id'] ?? null;
         $headName = filled($data['sector_head_name'] ?? null) ? trim((string) $data['sector_head_name']) : null;
         if ($headUserId && !$headName) {
-            $headName = \App\Models\User::whereKey($headUserId)->value('name');
+            $u = \App\Models\User::with('hrEmployee')->find($headUserId);
+            $headName = $u ? $u->display_label_with_title : null;
         }
         $managers = \App\Models\TreasurySectorLeader::parseNamesList($data['sector_managers_text'] ?? null);
 
@@ -310,7 +311,8 @@ class TreasuryController extends Controller
             ? (filled($data['sector_head_name'] ?? null) ? trim((string) $data['sector_head_name']) : null)
             : $sheet->sector_head_name;
         if ($request->has('sector_head_user_id') && $headUserId && !$headName) {
-            $headName = \App\Models\User::whereKey($headUserId)->value('name');
+            $u = \App\Models\User::with('hrEmployee')->find($headUserId);
+            $headName = $u ? $u->display_label_with_title : null;
         }
         $managers = $request->has('sector_managers_text')
             ? (\App\Models\TreasurySectorLeader::parseNamesList($data['sector_managers_text'] ?? null) ?: null)

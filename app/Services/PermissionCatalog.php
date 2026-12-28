@@ -31,12 +31,13 @@ class PermissionCatalog
             'icon'       => '💰',
             'super_only' => false,
             'items'      => [
-                'treasury.view'          => 'يومية الخزنة',
-                'treasury.custodies'     => 'العُهد والتسويات',
-                'treasury.sector_report' => 'تقارير القطاعات والفواتير',
-                'treasury.analytics'     => 'إحصائيات الخزنة',
-                'treasury.archive'       => 'أرشيف الخزنة',
-                'treasury.settings'      => 'إعدادات الخزنة',
+                'treasury.view'               => 'يومية الخزنة',
+                'treasury.custodies'          => 'العُهد والتسويات (إدارة كاملة)',
+                'treasury.responsible_report' => 'تقرير عُهد المسؤولين',
+                'treasury.sector_report'      => 'تقارير القطاعات والفواتير',
+                'treasury.analytics'          => 'إحصائيات الخزنة',
+                'treasury.archive'            => 'أرشيف الخزنة',
+                'treasury.settings'           => 'إعدادات الخزنة والمسؤولين',
             ],
         ],
         'hr' => [
@@ -225,6 +226,69 @@ class PermissionCatalog
                     'total' => count($keys),
                 ];
             }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Ready-made 1-click permission templates for fast, consistent employee onboarding.
+     */
+    public static function rolePresets(?User $actor = null): array
+    {
+        $allowed = self::allKeys($actor);
+        $filterAllowed = static fn (array $keys): array => array_values(array_intersect($keys, $allowed));
+
+        $presets = [
+            'employee' => [
+                'label' => 'موظف (لوحتي + عُهدي فقط)',
+                'icon'  => '🙋',
+                'keys'  => [],
+            ],
+            'sub_treasury' => [
+                'label' => 'أمين خزنة فرعية',
+                'icon'  => '🏦',
+                'keys'  => ['treasury.view', 'treasury.custodies'],
+            ],
+            'sector_head' => [
+                'label' => 'مسؤول قطاع / عُهد',
+                'icon'  => '🏛️',
+                'keys'  => ['treasury.responsible_report', 'treasury.sector_report', 'tasks.board', 'tasks.followups'],
+            ],
+            'treasury_manager' => [
+                'label' => 'محاسب / مدير خزنة',
+                'icon'  => '💰',
+                'keys'  => array_merge(self::moduleKeys('treasury'), ['imports.costs', 'home.view']),
+            ],
+            'hr_manager' => [
+                'label' => 'موارد بشرية HR',
+                'icon'  => '👥',
+                'keys'  => array_merge(self::moduleKeys('hr'), ['home.view']),
+            ],
+            'crm_sales' => [
+                'label' => 'مبيعات و CRM',
+                'icon'  => '💼',
+                'keys'  => array_merge(self::moduleKeys('crm'), ['tasks.board', 'tasks.followups', 'home.view']),
+            ],
+            'imports_officer' => [
+                'label' => 'مسؤول استيراد وشحن',
+                'icon'  => '🚢',
+                'keys'  => array_merge(self::moduleKeys('imports'), ['home.view']),
+            ],
+            'full_manager' => [
+                'label' => 'مدير عام (كل المديولات)',
+                'icon'  => '⭐',
+                'keys'  => array_values(array_filter($allowed, static fn ($k) => !self::isSuperOnly($k))),
+            ],
+        ];
+
+        $out = [];
+        foreach ($presets as $id => $p) {
+            $out[$id] = [
+                'label' => $p['label'],
+                'icon'  => $p['icon'],
+                'keys'  => $filterAllowed($p['keys']),
+            ];
         }
 
         return $out;

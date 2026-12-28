@@ -20,11 +20,19 @@
     @csrf
     @if ($user->exists) @method('PUT') @endif
 
-    <div class="grid gap-4 sm:grid-cols-2">
+    <div class="grid gap-4 sm:grid-cols-3">
         <div>
             <label class="mb-1 block text-sm font-semibold">{{ __('الاسم') }}</label>
             <input type="text" name="name" value="{{ old('name', $user->name) }}" required
                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+        </div>
+
+        <div>
+            <label class="mb-1 block text-sm font-semibold">{{ __('المسمى الوظيفي / المنصب') }}</label>
+            <input type="text" name="job_title" value="{{ old('job_title', $user->exists ? $user->resolved_job_title : '') }}" maxlength="150"
+                   placeholder="{{ __('مثلاً: مدير الـ IT / مدير الصيانة') }}"
+                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            <p class="mt-1 text-[11px] text-slate-400">{{ __('يظهر تلقائياً عند اختياره كمسؤول عن عُهد الخزنة.') }}</p>
         </div>
 
         <div>

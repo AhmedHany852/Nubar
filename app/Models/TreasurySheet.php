@@ -122,7 +122,7 @@ class TreasurySheet extends Model
         }
 
         $headUserId = $this->sector_head_user_id ?: $leader?->head_user_id;
-        $headName = trim((string) ($this->sector_head_name ?: $this->sectorHead?->name ?: $leader?->display_head_name ?: ''));
+        $headName = trim((string) ($this->sector_head_name ?: $this->sectorHead?->display_label_with_title ?: $leader?->display_head_name ?: ''));
 
         $sheetManagers = $this->sector_managers_list;
         $sheetManagerIds = is_array($this->sector_manager_user_ids)

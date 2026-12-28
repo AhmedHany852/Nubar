@@ -114,7 +114,39 @@
 </div>
 
 {{-- Single Responsible Person per Sector (Sub-Treasury Custody Routing) --}}
-<div class="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+<div class="mb-6 rounded-xl border border-slate-200 bg-white p-5"
+     x-data="{
+         usersMeta: @js($usersMetaMap ?? []),
+         newSector: '',
+         newUserId: '',
+         newHeadName: '',
+         get newUserMeta() {
+             return this.newUserId ? (this.usersMeta[String(this.newUserId)] || null) : null;
+         },
+         onNewUserChange() {
+             const meta = this.newUserMeta;
+             if (!meta) return;
+             this.newHeadName = meta.label || meta.name || '';
+             if (!this.newSector && meta.sector) {
+                 this.newSector = meta.sector;
+             }
+         },
+         onNewHeadNameInput() {
+             const val = (this.newHeadName || '').trim().toLowerCase();
+             if (!val) return;
+             const match = Object.values(this.usersMeta).find(u => (u.name || '').trim().toLowerCase() === val);
+             if (match && match.title) {
+                 this.newUserId = String(match.id);
+                 this.newHeadName = match.label;
+                 if (!this.newSector && match.sector) this.newSector = match.sector;
+             }
+         },
+         fillRow(form, userId) {
+             const meta = userId ? (this.usersMeta[String(userId)] || null) : null;
+             const hn = form.querySelector('input[name=head_name]');
+             if (hn) hn.value = meta ? (meta.label || meta.name || '') : '';
+         }
+     }">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
             <h2 class="text-sm font-bold text-slate-900">{{ __('المسؤول عن عُهد كل قطاع / خزنة فرعية') }}</h2>
@@ -134,26 +166,55 @@
         <div class="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-12">
             <div class="lg:col-span-3">
                 <label class="mb-1 block text-[11px] font-semibold text-slate-600">{{ __('القطاع') }} <span class="text-rose-500">*</span></label>
-                <input type="text" name="sector_name" list="treasury-sector-options" required maxlength="150"
+                <input type="text" name="sector_name" x-model="newSector" list="treasury-sector-options" required maxlength="150"
                        placeholder="{{ __('مثلاً: الصيانة') }}" class="dms-input h-9 text-xs">
             </div>
             <div class="lg:col-span-3">
                 <label class="mb-1 block text-[11px] font-semibold text-slate-600">{{ __('المسؤول (من المستخدمين)') }}</label>
-                <select name="head_user_id" class="dms-select h-9 text-xs"
-                        onchange="const hn = this.form.querySelector('input[name=head_name]'); if (hn && this.value) hn.value = this.options[this.selectedIndex].text.trim();">
+                <select name="head_user_id" x-model="newUserId" @change="onNewUserChange()" class="dms-select h-9 text-xs">
                     <option value="">{{ __('— اختر أو اكتب بالجانب —') }}</option>
                     @foreach ($users as $u)
-                        <option value="{{ $u->id }}">{{ $u->name }}</option>
+                        <option value="{{ $u->id }}">{{ $u->display_label_with_title }}</option>
                     @endforeach
                 </select>
             </div>
             <div class="lg:col-span-4">
                 <label class="mb-1 block text-[11px] font-semibold text-slate-600">{{ __('اسم أو منصب المسؤول (مثل: مدير الصيانة)') }}</label>
-                <input type="text" name="head_name" maxlength="150" placeholder="{{ __('مثلاً: مدير الصيانة') }}" class="dms-input h-9 text-xs">
+                <input type="text" name="head_name" x-model="newHeadName" @input="onNewHeadNameInput()" maxlength="150"
+                       placeholder="{{ __('مثلاً: مدير الصيانة') }}" class="dms-input h-9 text-xs">
             </div>
             <div class="lg:col-span-2">
                 <button class="btn-brand h-9 w-full rounded-lg px-4 text-xs font-semibold">{{ __('حفظ المسؤول') }}</button>
             </div>
+        </div>
+        <div class="mt-2.5 flex flex-wrap items-center gap-2 text-[11px]">
+            <template x-if="newUserMeta && newUserMeta.title">
+                <span class="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                    ✓ {{ __('المنصب:') }} <span x-text="newUserMeta.title"></span>
+                </span>
+            </template>
+            <template x-if="newUserMeta && !newUserMeta.title">
+                <span class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-800 ring-1 ring-amber-200">
+                    {{ __('اكتب منصبه بالجانب (مثلاً: مدير الـ IT) وهيتحفظ له تلقائياً من هنا وطالع،') }}
+                    @if (auth()->user()?->isAdmin() || auth()->user()?->hasPermission('admin.users'))
+                        <a :href="newUserMeta.edit_url" class="font-bold underline">{{ __('أو عدّل ملفه') }}</a>
+                    @endif
+                </span>
+            </template>
+            <template x-if="!newUserMeta">
+                <span class="text-slate-500">
+                    {{ __('عند اختيار مستخدم يظهر منصبه تلقائياً (مثلاً: أحمد — مدير الـ IT). يُضاف المسمى الوظيفي من:') }}
+                    @if (auth()->user()?->isAdmin() || auth()->user()?->hasPermission('admin.users'))
+                        <a href="{{ route('admin.users.index') }}" class="font-semibold text-sky-700 underline hover:text-sky-900">{{ __('المستخدمين ← تعديل المستخدم') }}</a>
+                    @else
+                        <span class="font-semibold text-slate-700">{{ __('المستخدمين ← تعديل المستخدم') }}</span>
+                    @endif
+                    @if (auth()->user()?->canAccessHr())
+                        {{ __('أو من') }}
+                        <a href="{{ route('hr.employees.index') }}" class="font-semibold text-sky-700 underline hover:text-sky-900">{{ __('الموارد البشرية ← الموظفين') }}</a>
+                    @endif
+                </span>
+            </template>
         </div>
     </form>
 
@@ -168,10 +229,10 @@
                     </div>
                     <div class="lg:col-span-3">
                         <select name="head_user_id" class="dms-select h-9 text-xs"
-                                onchange="const hn = this.form.querySelector('input[name=head_name]'); if (hn) hn.value = this.value ? this.options[this.selectedIndex].text.trim() : '';">
+                                @change="fillRow($event.target.form, $event.target.value)">
                             <option value="">{{ __('— يدوي / بدون ربط بمستخدم —') }}</option>
                             @foreach ($users as $u)
-                                <option value="{{ $u->id }}" @selected((int) $sl->head_user_id === (int) $u->id)>{{ $u->name }}</option>
+                                <option value="{{ $u->id }}" @selected((int) $sl->head_user_id === (int) $u->id)>{{ $u->display_label_with_title }}</option>
                             @endforeach
                         </select>
                     </div>

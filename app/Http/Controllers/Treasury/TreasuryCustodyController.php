@@ -38,7 +38,9 @@ class TreasuryCustodyController extends Controller
         $mainSheets = $sheets->where('sheet_type', '!=', TreasurySheet::TYPE_SUB)->values();
         $subSheets = $sheets->where('sheet_type', TreasurySheet::TYPE_SUB)->values();
         $employees = HrEmployee::with('department')->orderBy('name')->get(['id', 'user_id', 'department_id', 'employee_code', 'name', 'name_en', 'status']);
-        $users = User::where('is_active', true)->orderBy('name')->get(['id', 'name', 'email']);
+        $hasUserTitle = User::hasJobTitleColumn();
+        $userCols = $hasUserTitle ? ['id', 'name', 'job_title', 'email'] : ['id', 'name', 'email'];
+        $users = User::with('hrEmployee')->where('is_active', true)->orderBy('name')->get($userCols);
 
         $sectorLeaders = TreasurySectorLeader::with('headUser')->orderBy('sector_name')->get();
         $leadersByKey = [];
@@ -52,6 +54,23 @@ class TreasuryCustodyController extends Controller
                 'head_name'        => $sl->display_head_name,
                 'manager_user_ids' => array_values(array_map('strval', $sl->manager_user_ids ?? [])),
                 'managers_text'    => $sl->managers_display,
+            ];
+        }
+
+        $leaderSectorByUserId = $sectorLeaders
+            ->filter(fn ($sl) => $sl->head_user_id)
+            ->keyBy(fn ($sl) => (int) $sl->head_user_id);
+
+        $usersMetaMap = [];
+        foreach ($users as $u) {
+            $title = $u->resolved_job_title;
+            $usersMetaMap[(string) $u->id] = [
+                'id'       => (string) $u->id,
+                'name'     => (string) $u->name,
+                'title'    => $title,
+                'label'    => $title !== '' ? ($u->name . ' — ' . $title) : (string) $u->name,
+                'sector'   => (string) ($leaderSectorByUserId->get((int) $u->id)?->sector_name ?? ''),
+                'edit_url' => route('admin.users.edit', $u),
             ];
         }
 
@@ -81,8 +100,11 @@ class TreasuryCustodyController extends Controller
             $tab = 'all';
         }
 
+        $hasAcceptance = TreasuryCustody::hasAcceptanceColumns();
+        $acceptanceFilter = (string) $request->query('acceptance', '');
+
         $query = TreasuryCustody::query()
-            ->with(['sourceSheet', 'targetSheet', 'employee.department', 'holderUser', 'sectorHead', 'settlements.targetSheet', 'settlements.creator'])
+            ->with(['sourceSheet', 'targetSheet', 'employee.department', 'holderUser', 'sectorHead', 'acceptedBy', 'rejectedBy', 'creator', 'settlements.targetSheet', 'settlements.creator'])
             ->when($holderTypeFilter !== '', fn ($q) => $q->where('holder_type', $holderTypeFilter))
             ->when($sheetFilter, fn ($q) => $q->where(function ($w) use ($sheetFilter) {
                 $w->where('source_sheet_id', $sheetFilter)->orWhere('target_sheet_id', $sheetFilter);
@@ -95,10 +117,27 @@ class TreasuryCustodyController extends Controller
                         ->orWhere('sector_managers', 'like', $term);
                 });
             })
-            ->when($tab === 'open', fn ($q) => $q->where('remaining_amount', '>', 0))
-            ->when($tab === 'settled', fn ($q) => $q->where('remaining_amount', '<=', 0))
-            ->when($statusFilter === 'active', fn ($q) => $q->where('remaining_amount', '>', 0))
-            ->when(in_array($statusFilter, [TreasuryCustody::STATUS_OPEN, TreasuryCustody::STATUS_PARTIAL, TreasuryCustody::STATUS_SETTLED], true), fn ($q) => $q->where('status', $statusFilter))
+            ->when($hasAcceptance && in_array($acceptanceFilter, [TreasuryCustody::ACCEPT_PENDING, TreasuryCustody::ACCEPT_ACCEPTED, TreasuryCustody::ACCEPT_REJECTED], true),
+                fn ($q) => $q->where('acceptance_status', $acceptanceFilter))
+            ->when($tab === 'open', function ($q) use ($hasAcceptance) {
+                $q->where('remaining_amount', '>', 0);
+                if ($hasAcceptance) {
+                    $q->where('acceptance_status', '!=', TreasuryCustody::ACCEPT_REJECTED);
+                }
+            })
+            ->when($tab === 'settled', function ($q) use ($hasAcceptance) {
+                $q->where('remaining_amount', '<=', 0);
+                if ($hasAcceptance) {
+                    $q->where('acceptance_status', '!=', TreasuryCustody::ACCEPT_REJECTED);
+                }
+            })
+            ->when($statusFilter === 'active', function ($q) use ($hasAcceptance) {
+                $q->where('remaining_amount', '>', 0);
+                if ($hasAcceptance) {
+                    $q->where('acceptance_status', '!=', TreasuryCustody::ACCEPT_REJECTED);
+                }
+            })
+            ->when(in_array($statusFilter, [TreasuryCustody::STATUS_OPEN, TreasuryCustody::STATUS_PARTIAL, TreasuryCustody::STATUS_SETTLED, TreasuryCustody::STATUS_REJECTED], true), fn ($q) => $q->where('status', $statusFilter))
             ->when($search !== '', function ($q) use ($search) {
                 $term = '%' . addcslashes($search, '%_\\') . '%';
                 $q->where(function ($w) use ($term) {
@@ -118,7 +157,13 @@ class TreasuryCustodyController extends Controller
             ->paginate(40)
             ->withQueryString();
 
-        $allForStats = TreasuryCustody::with(['sourceSheet', 'targetSheet', 'employee', 'sectorHead'])->get();
+        $allRawForStats = TreasuryCustody::with(['sourceSheet', 'targetSheet', 'employee', 'sectorHead'])->get();
+        $allForStats = $hasAcceptance
+            ? $allRawForStats->filter(fn (TreasuryCustody $c) => !$c->isRejected())->values()
+            : $allRawForStats;
+        $pendingAcceptanceCount = $hasAcceptance ? $allRawForStats->filter(fn (TreasuryCustody $c) => $c->isPendingAcceptance())->count() : 0;
+        $rejectedAcceptanceCount = $hasAcceptance ? $allRawForStats->filter(fn (TreasuryCustody $c) => $c->isRejected())->count() : 0;
+        $myPendingCount = TreasuryCustody::pendingCountForUser($request->user());
 
         $sectorOptions = TreasuryOption::active()->category('sector')->pluck('label')
             ->merge($sectorLeaders->pluck('sector_name'))
@@ -232,15 +277,18 @@ class TreasuryCustodyController extends Controller
             ->values();
 
         $kpis = [
-            'active_count'   => $allForStats->where('remaining_amount', '>', 0)->count(),
-            'active_total'   => (float) $allForStats->where('remaining_amount', '>', 0)->sum('remaining_amount'),
-            'holders_count'  => $activeHolders->count(),
-            'settled_count'  => $allForStats->where('remaining_amount', '<=', 0)->count(),
-            'settled_total'  => (float) $allForStats->sum('settled_expenses_amount') + (float) $allForStats->sum('returned_cash_amount'),
+            'active_count'     => $allForStats->where('remaining_amount', '>', 0)->count(),
+            'active_total'     => (float) $allForStats->where('remaining_amount', '>', 0)->sum('remaining_amount'),
+            'holders_count'    => $activeHolders->count(),
+            'settled_count'    => $allForStats->where('remaining_amount', '<=', 0)->count(),
+            'settled_total'    => (float) $allForStats->sum('settled_expenses_amount') + (float) $allForStats->sum('returned_cash_amount'),
+            'pending_count'    => $pendingAcceptanceCount,
+            'rejected_count'   => $rejectedAcceptanceCount,
+            'my_pending_count' => $myPendingCount,
         ];
 
         $tabCounts = [
-            'all'      => $allForStats->count(),
+            'all'      => $allRawForStats->count(),
             'open'     => $kpis['active_count'],
             'settled'  => $kpis['settled_count'],
             'balances' => $allBalances->count(),
@@ -272,7 +320,7 @@ class TreasuryCustodyController extends Controller
             ->values();
 
         $openCustodyOptions = $allForStats
-            ->filter(fn (TreasuryCustody $c) => (float) $c->remaining_amount > 0)
+            ->filter(fn (TreasuryCustody $c) => (float) $c->remaining_amount > 0 && (!$hasAcceptance || $c->isAccepted()))
             ->sortByDesc('id')
             ->values()
             ->map($toSettlePayload);
@@ -283,6 +331,7 @@ class TreasuryCustodyController extends Controller
             'subSheets'          => $subSheets,
             'employees'          => $employees,
             'users'              => $users,
+            'usersMetaMap'       => $usersMetaMap,
             'sectorLeaders'      => $sectorLeaders,
             'sectorOptions'      => $sectorOptions,
             'responsibleOptions' => $responsibleOptions,
@@ -297,6 +346,8 @@ class TreasuryCustodyController extends Controller
             'balancesSummary'    => $balancesSummary,
             'tab'                => $tab,
             'statusFilter'       => $statusFilter,
+            'acceptanceFilter'   => $acceptanceFilter,
+            'hasAcceptance'      => $hasAcceptance,
             'holderTypeFilter'   => $holderTypeFilter,
             'sheetFilter'        => $sheetFilter,
             'sectorFilter'       => $sectorFilter,
@@ -336,19 +387,26 @@ class TreasuryCustodyController extends Controller
             ->values();
 
         $query = TreasuryCustody::query()
-            ->with(['sourceSheet', 'targetSheet', 'employee', 'sectorHead', 'settlements.targetSheet', 'settlements.creator'])
+            ->with(['sourceSheet', 'targetSheet', 'employee', 'sectorHead', 'acceptedBy', 'rejectedBy', 'settlements.targetSheet', 'settlements.creator'])
             ->where(function ($w) {
                 $w->where('routed_through_sector', true)
                     ->orWhereNotNull('sector_head_name')
                     ->orWhereNotNull('sector_head_user_id')
                     ->orWhereNotNull('sector');
             })
+            ->when(TreasuryCustody::hasAcceptanceColumns(), fn ($q) => $q->where('acceptance_status', '!=', TreasuryCustody::ACCEPT_REJECTED))
             ->when($selectedLeader !== '', function ($q) use ($selectedLeader) {
                 $term = '%' . addcslashes($selectedLeader, '%_\\') . '%';
-                $q->where(function ($w) use ($term, $selectedLeader) {
+                $hasUserTitle = User::hasJobTitleColumn();
+                $q->where(function ($w) use ($term, $hasUserTitle) {
                     $w->where('sector_head_name', 'like', $term)
                         ->orWhere('sector_managers', 'like', $term)
-                        ->orWhereHas('sectorHead', fn ($u) => $u->where('name', 'like', $term));
+                        ->orWhereHas('sectorHead', function ($u) use ($term, $hasUserTitle) {
+                            $u->where('name', 'like', $term);
+                            if ($hasUserTitle) {
+                                $u->orWhere('job_title', 'like', $term);
+                            }
+                        });
                 });
             })
             ->when($sectorFilter !== '', fn ($q) => $q->where('sector', $sectorFilter))
@@ -423,10 +481,16 @@ class TreasuryCustodyController extends Controller
             ->when($sectorFilter !== '', fn ($q) => $q->where('sector', $sectorFilter))
             ->when($leaderFilter !== '', function ($q) use ($leaderFilter) {
                 $term = '%' . addcslashes($leaderFilter, '%_\\') . '%';
-                $q->where(function ($w) use ($term) {
+                $hasUserTitle = User::hasJobTitleColumn();
+                $q->where(function ($w) use ($term, $hasUserTitle) {
                     $w->where('sector_head_name', 'like', $term)
                         ->orWhere('sector_managers', 'like', $term)
-                        ->orWhereHas('sectorHead', fn ($u) => $u->where('name', 'like', $term));
+                        ->orWhereHas('sectorHead', function ($u) use ($term, $hasUserTitle) {
+                            $u->where('name', 'like', $term);
+                            if ($hasUserTitle) {
+                                $u->orWhere('job_title', 'like', $term);
+                            }
+                        });
                 });
             })
             ->when($dateFrom !== '', fn ($q) => $q->whereDate('issued_date', '>=', $dateFrom))
@@ -922,8 +986,23 @@ class TreasuryCustodyController extends Controller
         $sector = filled($data['sector'] ?? null) ? trim((string) $data['sector']) : null;
         $headUserId = !empty($data['sector_head_user_id']) ? (int) $data['sector_head_user_id'] : null;
         $headName = filled($data['sector_head_name'] ?? null) ? trim((string) $data['sector_head_name']) : null;
-        if ($headUserId && !$headName) {
-            $headName = User::whereKey($headUserId)->value('name');
+        if ($headUserId) {
+            $headUser = User::with('hrEmployee')->find($headUserId);
+            if ($headUser) {
+                if (!$headName) {
+                    $headName = $headUser->display_label_with_title;
+                } else {
+                    $extracted = User::extractTitleFromLabel($headName, (string) $headUser->name);
+                    if ($extracted !== '' && User::hasJobTitleColumn() && !filled($headUser->job_title)) {
+                        $headUser->job_title = mb_substr($extracted, 0, 150);
+                        $headUser->save();
+                        User::clearDirectoryCache();
+                    }
+                    if ($extracted !== '' && mb_strtolower($headName, 'UTF-8') === mb_strtolower($extracted, 'UTF-8')) {
+                        $headName = $headUser->name . ' — ' . $extracted;
+                    }
+                }
+            }
         }
 
         $managerUserIds = [];
@@ -972,7 +1051,9 @@ class TreasuryCustodyController extends Controller
             $code = TreasuryCustody::generateCode();
             $docNo = filled($data['document_number'] ?? null) ? trim((string) $data['document_number']) : $code;
 
-            $custody = TreasuryCustody::create([
+            $hasAcceptance = TreasuryCustody::hasAcceptanceColumns();
+
+            $createData = [
                 'custody_code'            => $code,
                 'holder_type'             => $data['holder_type'],
                 'source_sheet_id'         => $sourceSheet->id,
@@ -996,11 +1077,18 @@ class TreasuryCustodyController extends Controller
                 'purpose'                 => filled($data['purpose'] ?? null) ? trim((string) $data['purpose']) : null,
                 'notes'                   => filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null,
                 'created_by'              => $request->user()->id,
-            ]);
+            ];
+
+            if ($hasAcceptance) {
+                $createData['acceptance_status'] = TreasuryCustody::ACCEPT_PENDING;
+            }
+
+            $custody = TreasuryCustody::create($createData);
 
             $deptName = $employee?->department?->name ?? __('المالية والخزنة');
             $routingNote = $this->formatRoutingNote($sector, $headName, $managersList);
             $sourceResp = $routedThroughSector && filled($headName) ? $headName : $request->user()->name;
+            $pendingSuffix = $hasAcceptance ? ' — ' . __('بانتظار قبول واستلام :holder', ['holder' => $holderName]) : '';
 
             $sourceLine = $this->createLedgerLine([
                 'sheet_id'         => $sourceSheet->id,
@@ -1014,12 +1102,13 @@ class TreasuryCustodyController extends Controller
                 'document_number'  => $docNo,
                 'incoming_amount'  => 0,
                 'outgoing_amount'  => $amount,
-                'notes'            => trim(__('صرف عهدة :code إلى :holder', ['code' => $code, 'holder' => $holderName]) . ($routingNote ? ' — ' . $routingNote : '') . ($custody->purpose ? ' — ' . $custody->purpose : '')),
+                'notes'            => trim(__('صرف عهدة :code إلى :holder', ['code' => $code, 'holder' => $holderName]) . ($routingNote ? ' — ' . $routingNote : '') . ($custody->purpose ? ' — ' . $custody->purpose : '') . $pendingSuffix),
                 'created_by'       => $request->user()->id,
             ]);
 
             $targetLine = null;
-            if ($targetSheet) {
+            // Incoming line on sub-treasury is only created once the receiving employee ACCEPTS the custody
+            if ($targetSheet && !$hasAcceptance) {
                 $targetLine = $this->createLedgerLine([
                     'sheet_id'         => $targetSheet->id,
                     'custody_id'       => $custody->id,
@@ -1052,7 +1141,221 @@ class TreasuryCustodyController extends Controller
             'sector_head' => $headName,
         ]);
 
+        if (TreasuryCustody::hasAcceptanceColumns()) {
+            return back()->with('success', __('تم صرف العهدة :code وهي الآن بانتظار قبول واستلام الموظف/الخزنة الفرعية', ['code' => $custody->custody_code]));
+        }
+
         return back()->with('success', __('تم صرف العهدة :code وتسجيل حركة الخزنة بنجاح', ['code' => $custody->custody_code]));
+    }
+
+    public function myCustodies(Request $request)
+    {
+        $user = $request->user();
+        $hasAcceptance = TreasuryCustody::hasAcceptanceColumns();
+        $tab = (string) $request->query('tab', '');
+
+        $allMyCustodies = TreasuryCustody::query()
+            ->with(['sourceSheet', 'targetSheet.custodian', 'employee', 'holderUser', 'sectorHead', 'acceptedBy', 'rejectedBy', 'creator', 'settlements.targetSheet', 'settlements.creator'])
+            ->assignedToUser($user)
+            ->orderByDesc('issued_date')
+            ->orderByDesc('id')
+            ->get();
+
+        $pendingCustodies = $hasAcceptance
+            ? $allMyCustodies->filter(fn (TreasuryCustody $c) => $c->isPendingAcceptance())->values()
+            : collect();
+        $openCustodies = $allMyCustodies
+            ->filter(fn (TreasuryCustody $c) => !$c->isPendingAcceptance() && !$c->isRejected() && (float) $c->remaining_amount > 0)
+            ->values();
+        $settledCustodies = $allMyCustodies
+            ->filter(fn (TreasuryCustody $c) => !$c->isPendingAcceptance() && !$c->isRejected() && (float) $c->remaining_amount <= 0)
+            ->values();
+        $rejectedCustodies = $hasAcceptance
+            ? $allMyCustodies->filter(fn (TreasuryCustody $c) => $c->isRejected())->values()
+            : collect();
+
+        if (!in_array($tab, ['pending', 'open', 'settled', 'rejected', 'all'], true)) {
+            $tab = $pendingCustodies->isNotEmpty() ? 'pending' : ($openCustodies->isNotEmpty() ? 'open' : 'all');
+        }
+
+        $displayedCustodies = match ($tab) {
+            'pending'  => $pendingCustodies,
+            'open'     => $openCustodies,
+            'settled'  => $settledCustodies,
+            'rejected' => $rejectedCustodies,
+            default    => $allMyCustodies,
+        };
+
+        $acceptedAll = $allMyCustodies->filter(fn (TreasuryCustody $c) => !$c->isPendingAcceptance() && !$c->isRejected());
+
+        $kpis = [
+            'pending_count'  => $pendingCustodies->count(),
+            'pending_total'  => (float) $pendingCustodies->sum('issued_amount'),
+            'open_count'     => $openCustodies->count(),
+            'accepted_total' => (float) $acceptedAll->sum('issued_amount'),
+            'settled_total'  => (float) $acceptedAll->sum('settled_expenses_amount') + (float) $acceptedAll->sum('returned_cash_amount'),
+            'remaining_total'=> (float) $openCustodies->sum('remaining_amount'),
+            'rejected_count' => $rejectedCustodies->count(),
+        ];
+
+        $mySubSheets = TreasurySheet::with(['parentSheet', 'custodian', 'sectorHead'])
+            ->where('sheet_type', TreasurySheet::TYPE_SUB)
+            ->where(function ($w) use ($user) {
+                $w->where('custodian_user_id', $user->id)
+                    ->orWhere('sector_head_user_id', $user->id);
+            })
+            ->orderBy('id')
+            ->get()
+            ->map(function (TreasurySheet $sh) use ($openCustodies, $pendingCustodies) {
+                $sh->my_open_balance = (float) $openCustodies->where('target_sheet_id', $sh->id)->sum('remaining_amount');
+                $sh->my_pending_count = $pendingCustodies->where('target_sheet_id', $sh->id)->count();
+                return $sh;
+            });
+
+        return view('treasury.my_custodies', [
+            'user'               => $user,
+            'hasAcceptance'      => $hasAcceptance,
+            'tab'                => $tab,
+            'pendingCustodies'   => $pendingCustodies,
+            'displayedCustodies' => $displayedCustodies,
+            'mySubSheets'        => $mySubSheets,
+            'kpis'               => $kpis,
+            'counts'             => [
+                'pending'  => $pendingCustodies->count(),
+                'open'     => $openCustodies->count(),
+                'settled'  => $settledCustodies->count(),
+                'rejected' => $rejectedCustodies->count(),
+                'all'      => $allMyCustodies->count(),
+            ],
+        ]);
+    }
+
+    public function accept(Request $request, TreasuryCustody $custody)
+    {
+        if (!TreasuryCustody::hasAcceptanceColumns()) {
+            return back()->with('error', __('يرجى تشغيل php artisan migrate لتفعيل قبول واستلام العُهد.'));
+        }
+
+        $user = $request->user();
+        abort_unless($custody->isAssignedToUser($user), 403, __('لا يمكنك قبول عهدة غير موجّهة لك أو لخزنتك الفرعية.'));
+
+        if (!$custody->isPendingAcceptance()) {
+            return back()->with('error', __('تم اتخاذ قرار بشأن هذه العهدة مسبقاً.'));
+        }
+
+        $data = $request->validate([
+            'accept_note' => 'nullable|string|max:500',
+        ]);
+
+        DB::transaction(function () use ($custody, $user, $data) {
+            $custody->loadMissing(['sourceSheet', 'targetSheet', 'issueSourceLine']);
+
+            $now = now();
+            $noteAddition = filled($data['accept_note'] ?? null)
+                ? "\n[" . __('ملاحظة الاستلام:') . ' ' . $user->name . ' — ' . $now->format('Y-m-d H:i') . '] ' . trim((string) $data['accept_note'])
+                : '';
+
+            $targetLine = $custody->issueTargetLine;
+            if ($custody->holder_type === TreasuryCustody::HOLDER_SHEET && $custody->targetSheet && !$targetLine) {
+                $routingNote = $this->formatRoutingNote($custody->sector, $custody->display_sector_head_name, $custody->sector_managers_list);
+                $sourceTitle = $custody->sourceSheet?->title ?: $custody->sourceSheet?->display_title;
+                $docNo = $custody->issueSourceLine?->document_number ?: $custody->custody_code;
+
+                $targetLine = $this->createLedgerLine([
+                    'sheet_id'         => $custody->targetSheet->id,
+                    'custody_id'       => $custody->id,
+                    'entry_date'       => $custody->issued_date?->toDateString() ?? $now->toDateString(),
+                    'sector'           => $custody->sector,
+                    'department'       => __('المالية والخزنة'),
+                    'responsible_name' => $custody->routed_through_sector && filled($custody->display_sector_head_name)
+                        ? $custody->display_sector_head_name
+                        : $sourceTitle,
+                    'executor_name'    => $user->name,
+                    'receiver_name'    => $custody->display_holder_name,
+                    'document_number'  => $docNo,
+                    'incoming_amount'  => (float) $custody->issued_amount,
+                    'outgoing_amount'  => 0,
+                    'notes'            => trim(__('استلام عهدة :code من :source', ['code' => $custody->custody_code, 'source' => $sourceTitle])
+                        . ($routingNote ? ' — ' . $routingNote : '')
+                        . ($custody->purpose ? ' — ' . $custody->purpose : '')
+                        . ' — ' . __('تم القبول بواسطة :user', ['user' => $user->name])),
+                    'created_by'       => $user->id,
+                ]);
+            }
+
+            if ($custody->issueSourceLine) {
+                $cleanNote = preg_replace('/\s*—\s*' . preg_quote(__('بانتظار قبول واستلام :holder', ['holder' => $custody->holder_name]), '/') . '/u', '', (string) $custody->issueSourceLine->notes);
+                $custody->issueSourceLine->update([
+                    'notes' => trim($cleanNote . ' — ' . __('تم القبول بواسطة :user', ['user' => $user->name]) . ' (' . $now->format('Y-m-d H:i') . ')'),
+                ]);
+            }
+
+            $custody->update([
+                'acceptance_status'    => TreasuryCustody::ACCEPT_ACCEPTED,
+                'accepted_by'          => $user->id,
+                'accepted_at'          => $now,
+                'issue_target_line_id' => $targetLine?->id ?? $custody->issue_target_line_id,
+                'notes'                => trim(((string) $custody->notes) . $noteAddition) ?: null,
+            ]);
+        });
+
+        ActivityLog::record('treasury_custody_accepted', $custody, [
+            'name'   => $custody->custody_code . ' — ' . $custody->display_holder_name,
+            'amount' => (float) $custody->issued_amount,
+            'by'     => $user->name,
+        ]);
+
+        return back()->with('success', __('تم قبول واستلام العهدة :code بنجاح وتم ترحيلها إلى رصيدك/خزنتك الفرعية.', ['code' => $custody->custody_code]));
+    }
+
+    public function reject(Request $request, TreasuryCustody $custody)
+    {
+        if (!TreasuryCustody::hasAcceptanceColumns()) {
+            return back()->with('error', __('يرجى تشغيل php artisan migrate لتفعيل رفض العُهد.'));
+        }
+
+        $user = $request->user();
+        abort_unless($custody->isAssignedToUser($user), 403, __('لا يمكنك رفض عهدة غير موجّهة لك أو لخزنتك الفرعية.'));
+
+        if (!$custody->isPendingAcceptance()) {
+            return back()->with('error', __('تم اتخاذ قرار بشأن هذه العهدة مسبقاً.'));
+        }
+
+        $data = $request->validate([
+            'rejection_reason' => 'required|string|max:1000',
+        ]);
+
+        $reason = trim((string) $data['rejection_reason']);
+
+        DB::transaction(function () use ($custody, $user, $reason) {
+            // Reverse the outgoing ledger entry from main treasury so balances stay exact
+            if ($custody->issueSourceLine) {
+                $custody->issueSourceLine->delete();
+            }
+            if ($custody->issueTargetLine) {
+                $custody->issueTargetLine->delete();
+            }
+
+            $custody->update([
+                'acceptance_status'    => TreasuryCustody::ACCEPT_REJECTED,
+                'rejected_by'          => $user->id,
+                'rejected_at'          => now(),
+                'rejection_reason'     => $reason,
+                'status'               => TreasuryCustody::STATUS_REJECTED,
+                'remaining_amount'     => 0,
+                'issue_source_line_id' => null,
+                'issue_target_line_id' => null,
+            ]);
+        });
+
+        ActivityLog::record('treasury_custody_rejected', $custody, [
+            'name'   => $custody->custody_code . ' — ' . $custody->display_holder_name,
+            'amount' => (float) $custody->issued_amount,
+            'by'     => $user->name,
+            'reason' => $reason,
+        ]);
+
+        return back()->with('success', __('تم رفض العهدة :code وعكس قيد الصرف تلقائياً في الخزنة الرئيسية.', ['code' => $custody->custody_code]));
     }
 
     public function settle(Request $request, TreasuryCustody $custody)
@@ -1069,6 +1372,12 @@ class TreasuryCustodyController extends Controller
             'notes'           => 'nullable|string|max:2000',
             'attachment'      => ['nullable', 'file', "max:{$maxKb}", 'mimes:pdf,jpg,jpeg,png,webp,xlsx,xls,csv,doc,docx'],
         ]);
+
+        if (TreasuryCustody::hasAcceptanceColumns() && !$custody->isAccepted()) {
+            throw ValidationException::withMessages([
+                'amount' => [__('لا يمكن تسوية عهدة لم يتم قبولها واستلامها بعد (أو تم رفضها).')],
+            ]);
+        }
 
         $amount = round((float) $data['amount'], 2);
         $remaining = round((float) $custody->remaining_amount, 2);

@@ -34,7 +34,7 @@ class TreasurySectorLeader extends Model
 
     public function getDisplayHeadNameAttribute(): string
     {
-        return trim((string) ($this->head_name ?: $this->headUser?->name ?: ''));
+        return trim((string) ($this->head_name ?: $this->headUser?->display_label_with_title ?: ''));
     }
 
     public function getManagersListAttribute(): array

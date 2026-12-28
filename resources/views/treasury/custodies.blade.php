@@ -17,6 +17,7 @@
     issueManagersText: '',
     sectorLeadersMap: @js($sectorLeadersMap ?? []),
     subSheetRoutingMap: @js($subSheetRoutingMap ?? []),
+    usersMetaMap: @js($usersMetaMap ?? []),
     settleCustody: null,
     settlePicker: false,
     openCustodiesList: @js($openCustodyOptions ?? []),
@@ -46,6 +47,32 @@
             this.issueHeadName = r.head_name || '';
             this.issueManagerUserIds = Array.isArray(r.manager_user_ids) ? r.manager_user_ids.map(String) : [];
             this.issueManagersText = r.managers_text || '';
+        }
+    },
+    get issueHeadMeta() {
+        return this.issueHeadUserId ? (this.usersMetaMap[String(this.issueHeadUserId)] || null) : null;
+    },
+    onHeadUserChange() {
+        const meta = this.issueHeadMeta;
+        if (!meta) {
+            this.issueHeadName = '';
+            return;
+        }
+        this.issueHeadName = meta.label || meta.name || '';
+        if (!this.issueSector && meta.sector) {
+            this.issueSector = meta.sector;
+        }
+    },
+    onHeadNameInput() {
+        const val = (this.issueHeadName || '').trim().toLowerCase();
+        if (!val) return;
+        const match = Object.values(this.usersMetaMap || {}).find(u => (u.name || '').trim().toLowerCase() === val);
+        if (match && match.title) {
+            this.issueHeadUserId = String(match.id);
+            this.issueHeadName = match.label;
+            if (!this.issueSector && match.sector) {
+                this.issueSector = match.sector;
+            }
         }
     },
     openIssue(type, sourceId, targetId, amount, purpose) {
@@ -127,6 +154,13 @@
                 </svg>
                 <span>{{ __('نموذج الاستيراد') }}</span>
             </a>
+            <a href="{{ route('my_custodies.index') }}"
+               class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap shrink-0">
+                <span>🙋 {{ __('عُهدي والاستلام') }}</span>
+                @if (($kpis['my_pending_count'] ?? 0) > 0)
+                    <span class="rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">{{ $kpis['my_pending_count'] }}</span>
+                @endif
+            </a>
             <a href="{{ route('treasury.custodies.responsible_report') }}"
                class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 whitespace-nowrap shrink-0">
                 <span>📊 {{ __('تقرير مسؤول') }}</span>
@@ -159,6 +193,18 @@
             <div class="mt-1.5 text-xl font-bold text-emerald-700 tabular-nums">{{ number_format($kpis['settled_total'], 2) }}</div>
         </div>
     </div>
+
+    @if (($hasAcceptance ?? false) && ($kpis['pending_count'] ?? 0) > 0)
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+            <span>
+                ⏳ {{ __('توجد') }} <strong class="tabular-nums">{{ $kpis['pending_count'] }}</strong> {{ __('عهدة مصروفة بانتظار قبول واستلام الموظف/الخزنة الفرعية.') }}
+            </span>
+            <a href="{{ route('treasury.custodies.index', ['tab' => 'all', 'acceptance' => 'pending']) }}"
+               class="font-bold text-amber-900 underline hover:text-amber-950 whitespace-nowrap">
+                {{ __('عرض المعلّقة') }} ←
+            </a>
+        </div>
+    @endif
 
     {{-- Active Holders Quick Balance Strip --}}
     @if (!in_array($tab, ['balances', 'sectors'], true) && $activeHolders->isNotEmpty())
@@ -268,8 +314,16 @@
                     @endforeach
                 </select>
             @endif
+            @if (!in_array($tab, ['balances', 'sectors'], true) && ($hasAcceptance ?? false))
+                <select name="acceptance" class="dms-select h-9 w-auto min-w-[140px] text-xs">
+                    <option value="">{{ __('كل حالات الاستلام') }}</option>
+                    <option value="pending" @selected(($acceptanceFilter ?? '') === 'pending')>{{ __('بانتظار الاستلام') }}</option>
+                    <option value="accepted" @selected(($acceptanceFilter ?? '') === 'accepted')>{{ __('مقبولة ومستلمة') }}</option>
+                    <option value="rejected" @selected(($acceptanceFilter ?? '') === 'rejected')>{{ __('مرفوضة') }}</option>
+                </select>
+            @endif
             <button class="btn-brand h-9 rounded-lg px-3.5 text-xs font-semibold">{{ __('بحث') }}</button>
-            @if ($search !== '' || $sheetFilter || $sectorFilter !== '' || $leaderFilter !== '' || $holderTypeFilter !== '' || $statusFilter !== '')
+            @if ($search !== '' || $sheetFilter || $sectorFilter !== '' || $leaderFilter !== '' || ($acceptanceFilter ?? '') !== '' || $holderTypeFilter !== '' || $statusFilter !== '')
                 <a href="{{ route('treasury.custodies.index', ['tab' => $tab]) }}"
                    class="inline-flex h-9 items-center rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 hover:bg-slate-50">
                     {{ __('مسح') }}
@@ -519,21 +573,31 @@
                                     </div>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 text-end font-bold tabular-nums {{ (float) $c->remaining_amount > 0 ? 'text-rose-700' : 'text-emerald-700' }}">
+                            <td class="px-4 py-3 text-end font-bold tabular-nums {{ $c->isRejected() ? 'text-slate-400 line-through' : ((float) $c->remaining_amount > 0 ? 'text-rose-700' : 'text-emerald-700') }}">
                                 {{ number_format((float) $c->remaining_amount, 2) }}
                             </td>
                             <td class="px-4 py-3 text-center">
-                                @if ($c->status === 'settled')
+                                @if ($c->isRejected())
+                                    <span class="inline-flex rounded-md bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-800" title="{{ $c->rejection_reason }}">✕ {{ __('مرفوضة') }}</span>
+                                    @if ($c->rejection_reason)
+                                        <div class="mx-auto mt-0.5 max-w-[140px] truncate text-[10px] text-rose-600" title="{{ $c->rejection_reason }}">{{ $c->rejection_reason }}</div>
+                                    @endif
+                                @elseif (($hasAcceptance ?? false) && $c->isPendingAcceptance())
+                                    <span class="inline-flex rounded-md bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">⏳ {{ __('بانتظار قبول الموظف') }}</span>
+                                @elseif ($c->status === 'settled')
                                     <span class="inline-flex rounded-md bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">{{ __('اتسوّت') }}</span>
                                 @elseif ($c->status === 'partial')
                                     <span class="inline-flex rounded-md bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">{{ __('مسوّاة جزئياً') }}</span>
                                 @else
                                     <span class="inline-flex rounded-md bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">{{ __('لسه مفتوحة') }}</span>
                                 @endif
+                                @if (($hasAcceptance ?? false) && $c->isAccepted() && $c->accepted_at)
+                                    <div class="mt-0.5 text-[10px] text-emerald-700/80" title="{{ $c->acceptedBy?->name }} — {{ $c->accepted_at->format('Y-m-d H:i') }}">✓ {{ __('مستلمة') }}</div>
+                                @endif
                             </td>
                             <td class="px-4 py-3 text-end">
                                 <div class="inline-flex items-center gap-1.5">
-                                    @if ((float) $c->remaining_amount > 0)
+                                    @if ((float) $c->remaining_amount > 0 && (!($hasAcceptance ?? false) || $c->isAccepted()))
                                         <button type="button" @click="openSettle(@js($settlePayload))"
                                                 class="btn-brand rounded-md px-2.5 py-1 text-[11px] font-semibold">
                                             {{ __('تسوية') }}
@@ -670,24 +734,56 @@
                         <div>
                             <label class="mb-1 block text-[11px] font-semibold text-slate-700">{{ __('اختر من المستخدمين') }}</label>
                             <select name="sector_head_user_id" x-model="issueHeadUserId"
-                                    @change="issueHeadName = $event.target.value ? $event.target.options[$event.target.selectedIndex].text.trim() : ''"
+                                    @change="onHeadUserChange()"
                                     class="dms-select h-9 bg-white text-xs">
                                 <option value="">{{ __('— يدوي / اختياري —') }}</option>
                                 @foreach ($users as $u)
-                                    <option value="{{ $u->id }}">{{ $u->name }}</option>
+                                    <option value="{{ $u->id }}">{{ $u->display_label_with_title }}</option>
                                 @endforeach
                             </select>
                         </div>
                         <div>
                             <label class="mb-1 block text-[11px] font-semibold text-slate-700">{{ __('المسؤول (اسم أو منصب)') }}</label>
-                            <input type="text" name="sector_head_name" x-model="issueHeadName" list="custody-responsible-list" maxlength="150"
+                            <input type="text" name="sector_head_name" x-model="issueHeadName" @input="onHeadNameInput()" list="custody-responsible-list" maxlength="150"
                                    placeholder="{{ __('مثلاً: مدير الصيانة') }}" class="dms-input h-9 bg-white text-xs">
                             <datalist id="custody-responsible-list">
                                 @foreach ($responsibleOptions ?? [] as $rOpt)
                                     <option value="{{ $rOpt }}"></option>
                                 @endforeach
+                                @foreach ($users as $u)
+                                    <option value="{{ $u->display_label_with_title }}"></option>
+                                @endforeach
                             </datalist>
                         </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                        <template x-if="issueHeadMeta && issueHeadMeta.title">
+                            <span class="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                                ✓ {{ __('المنصب:') }} <span x-text="issueHeadMeta.title"></span>
+                            </span>
+                        </template>
+                        <template x-if="issueHeadMeta && !issueHeadMeta.title">
+                            <span class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-800 ring-1 ring-amber-200">
+                                {{ __('اكتب منصبه بالجانب (مثلاً: مدير الـ IT) وهيتحفظ له تلقائياً من هنا وطالع،') }}
+                                @if (auth()->user()?->isAdmin() || auth()->user()?->hasPermission('admin.users'))
+                                    <a :href="issueHeadMeta.edit_url" class="font-bold underline">{{ __('أو عدّل ملفه') }}</a>
+                                @endif
+                            </span>
+                        </template>
+                        <template x-if="!issueHeadMeta">
+                            <span class="text-sky-900/70">
+                                {{ __('عند اختيار مستخدم يظهر منصبه تلقائياً (مثلاً: أحمد — مدير الـ IT). يُضاف المسمى الوظيفي من:') }}
+                                @if (auth()->user()?->isAdmin() || auth()->user()?->hasPermission('admin.users'))
+                                    <a href="{{ route('admin.users.index') }}" class="font-semibold text-sky-800 underline">{{ __('المستخدمين ← تعديل المستخدم') }}</a>
+                                @else
+                                    <span class="font-semibold">{{ __('المستخدمين ← تعديل المستخدم') }}</span>
+                                @endif
+                                @if (auth()->user()?->canAccessHr())
+                                    {{ __('أو من') }}
+                                    <a href="{{ route('hr.employees.index') }}" class="font-semibold text-sky-800 underline">{{ __('الموارد البشرية ← الموظفين') }}</a>
+                                @endif
+                            </span>
+                        </template>
                     </div>
                 </div>
 

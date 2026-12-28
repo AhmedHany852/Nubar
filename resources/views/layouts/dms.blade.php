@@ -382,6 +382,13 @@
                     </div>
                 </div>
                 <div x-show="isOpen('core')" x-cloak class="space-y-0.5 border-t border-slate-100 bg-white px-1.5 py-1.5">
+                    @php $myPendingCustodiesBadge = \App\Models\TreasuryCustody::pendingCountForUser($me); @endphp
+                    <a href="{{ route('my_dashboard.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('my_dashboard.*') ? 'dms-nav-active' : $navLinkIdle }} justify-between">
+                        <span class="flex min-w-0 items-center gap-2"><span>🧑‍💼</span><span class="truncate">{{ __('لوحتي الشخصية') }}</span></span>
+                        @if ($myPendingCustodiesBadge > 0)
+                            <span class="shrink-0 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">{{ $myPendingCustodiesBadge }}</span>
+                        @endif
+                    </a>
                     @if ($me->canAccessHome())
                         <a href="{{ route('home') }}" class="{{ $navLinkBase }} {{ request()->routeIs('home', 'home.page') ? 'dms-nav-active' : $navLinkIdle }}">
                             <span>🏠</span><span class="truncate">{{ __('الرئيسية') }}</span>
@@ -400,6 +407,12 @@
                             <span>📄</span><span class="truncate">{{ __('البحث داخل الملفات') }}</span>
                         </a>
                     @endif
+                    <a href="{{ route('my_custodies.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('my_custodies.*') ? 'dms-nav-active' : $navLinkIdle }} justify-between">
+                        <span class="flex min-w-0 items-center gap-2"><span>🙋</span><span class="truncate">{{ __('عُهدي والاستلام') }}</span></span>
+                        @if ($myPendingCustodiesBadge > 0)
+                            <span class="shrink-0 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">{{ $myPendingCustodiesBadge }}</span>
+                        @endif
+                    </a>
                 </div>
             </section>
 
@@ -439,8 +452,13 @@
                             </a>
                         @endif
                         @if ($me->hasPermission('treasury.custodies'))
-                            <a href="{{ route('treasury.custodies.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('treasury.custodies.*') ? 'dms-nav-active' : $navLinkIdle }}">
+                            <a href="{{ route('treasury.custodies.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('treasury.custodies.index') ? 'dms-nav-active' : $navLinkIdle }}">
                                 <span>🧾</span><span class="truncate">{{ __('العُهد والتسويات') }}</span>
+                            </a>
+                        @endif
+                        @if ($me->hasAnyPermission(['treasury.custodies', 'treasury.responsible_report']))
+                            <a href="{{ route('treasury.custodies.responsible_report') }}" class="{{ $navLinkBase }} {{ request()->routeIs('treasury.custodies.responsible_report') ? 'dms-nav-active' : $navLinkIdle }}">
+                                <span>🧑‍💼</span><span class="truncate">{{ __('تقرير عُهد المسؤولين') }}</span>
                             </a>
                         @endif
                         @if ($me->hasPermission('treasury.sector_report'))
@@ -968,10 +986,16 @@
                         </div>
                     </div>
                     <div x-show="isOpen('core')" class="grid grid-cols-2 gap-1.5 border-t border-slate-100 p-2">
+                        <a href="{{ route('my_dashboard.index') }}" class="rounded-lg bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-900">
+                            🧑‍💼 {{ __('لوحتي الشخصية') }}@if (($myPendingCustodiesBadge ?? 0) > 0) ({{ $myPendingCustodiesBadge }})@endif
+                        </a>
                         @if ($me->canAccessHome())
                             <a href="{{ route('home') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">🏠 {{ __('الرئيسية') }}</a>
                         @endif
                         <a href="{{ route('folders.show') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">{{ $canRootManage ? '📁' : '📂' }} {{ $canRootManage ? __('الملفات') : __('المشاركة معي') }}</a>
+                        <a href="{{ route('my_custodies.index') }}" class="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900">
+                            🙋 {{ __('عُهدي والاستلام') }}@if (($myPendingCustodiesBadge ?? 0) > 0) ({{ $myPendingCustodiesBadge }})@endif
+                        </a>
                         @if ($me->hasPermission('files.analytics'))
                             <a href="{{ route('files.analytics') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">📊 {{ __('إحصائيات الملفات') }}</a>
                         @endif
@@ -1011,6 +1035,9 @@
                             @if ($me->hasPermission('treasury.settings'))
                                 <a href="{{ route('treasury.settings.index') }}" class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">⚙️ {{ __('إعدادات الخزنة') }}</a>
                             @endif
+                            <a href="{{ route('my_custodies.index') }}" class="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900">
+                                🙋 {{ __('عُهدي والاستلام') }}@if (($myPendingCustodiesBadge ?? 0) > 0) ({{ $myPendingCustodiesBadge }})@endif
+                            </a>
                         </div>
                     </div>
                 @endif

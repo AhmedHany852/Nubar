@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -21,10 +22,11 @@ class User extends Authenticatable
     public const ROLE_ADMIN = 'admin';
     public const ROLE_USER  = 'user';
 
-    protected $fillable = ['name', 'email', 'password', 'locale', 'can_access_treasury', 'can_access_home', 'can_access_hr', 'can_access_crm', 'can_access_tasks', 'can_access_imports', 'permissions'];
+    protected $fillable = ['name', 'job_title', 'email', 'password', 'locale', 'can_access_treasury', 'can_access_home', 'can_access_hr', 'can_access_crm', 'can_access_tasks', 'can_access_imports', 'permissions'];
 
     protected $hidden = ['password', 'remember_token'];
 
+    private static ?bool $jobTitleColumnCache = null;
     private static ?bool $homeColumnCache = null;
     private static ?bool $hrColumnCache = null;
     private static ?bool $crmColumnCache = null;
@@ -48,6 +50,27 @@ class User extends Authenticatable
             'can_access_imports'  => 'boolean',
             'permissions'         => 'array',
         ];
+    }
+
+    public static function hasJobTitleColumn(): bool
+    {
+        if (self::$jobTitleColumnCache === true) {
+            return true;
+        }
+
+        try {
+            if (Schema::hasColumn('users', 'job_title')) {
+                return self::$jobTitleColumnCache = true;
+            }
+
+            Schema::table('users', function (Blueprint $table) {
+                $table->string('job_title', 150)->nullable()->after('name');
+            });
+
+            return self::$jobTitleColumnCache = Schema::hasColumn('users', 'job_title');
+        } catch (\Throwable) {
+            return self::$jobTitleColumnCache = false;
+        }
     }
 
     public static function hasHomeColumn(): bool
@@ -207,7 +230,7 @@ class User extends Authenticatable
                 $direct[] = 'home.view';
             }
             if ((bool) $this->can_access_treasury) {
-                $direct = array_merge($direct, ['treasury.view', 'treasury.custodies', 'treasury.sector_report', 'treasury.analytics', 'treasury.archive']);
+                $direct = array_merge($direct, ['treasury.view', 'treasury.custodies', 'treasury.responsible_report', 'treasury.sector_report', 'treasury.analytics', 'treasury.archive']);
             }
             if (self::hasHrColumn() && (bool) $this->can_access_hr) {
                 $direct = array_merge($direct, PermissionCatalog::moduleKeys('hr'));
@@ -390,6 +413,108 @@ class User extends Authenticatable
             self::ROLE_ADMIN => __('ادمن'),
             default          => __('مستخدم'),
         };
+    }
+
+    public function hrEmployee(): HasOne
+    {
+        return $this->hasOne(HrEmployee::class, 'user_id');
+    }
+
+    public function getResolvedJobTitleAttribute(): string
+    {
+        if (array_key_exists('job_title', $this->attributes)) {
+            $direct = trim((string) ($this->attributes['job_title'] ?? ''));
+            if ($direct !== '') {
+                return $direct;
+            }
+        }
+
+        // 1) HR employee linked by user_id, email, or exact name
+        try {
+            if (Schema::hasTable('hr_employees')) {
+                $emp = $this->relationLoaded('hrEmployee')
+                    ? $this->hrEmployee
+                    : $this->hrEmployee()->first(['id', 'user_id', 'job_title', 'job_title_en']);
+                if ($emp && trim((string) $emp->display_job_title) !== '') {
+                    return trim((string) $emp->display_job_title);
+                }
+
+                $email = trim((string) ($this->attributes['email'] ?? ''));
+                if ($email !== '') {
+                    $byEmail = HrEmployee::whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower($email, 'UTF-8')])
+                        ->first(['id', 'job_title', 'job_title_en']);
+                    if ($byEmail && trim((string) $byEmail->display_job_title) !== '') {
+                        return trim((string) $byEmail->display_job_title);
+                    }
+                }
+
+                $name = trim((string) ($this->attributes['name'] ?? ''));
+                if ($name !== '') {
+                    $lowerName = mb_strtolower($name, 'UTF-8');
+                    $byName = HrEmployee::where(function ($w) use ($lowerName) {
+                        $w->whereRaw('LOWER(TRIM(name)) = ?', [$lowerName])
+                            ->orWhereRaw('LOWER(TRIM(name_en)) = ?', [$lowerName]);
+                    })->first(['id', 'job_title', 'job_title_en']);
+                    if ($byName && trim((string) $byName->display_job_title) !== '') {
+                        return trim((string) $byName->display_job_title);
+                    }
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        // 2) Previously assigned title in treasury_sector_leaders
+        try {
+            if ($this->exists && Schema::hasTable('treasury_sector_leaders')) {
+                $leader = TreasurySectorLeader::where('head_user_id', $this->id)
+                    ->whereNotNull('head_name')
+                    ->orderByDesc('updated_at')
+                    ->first(['head_name']);
+                if ($leader) {
+                    $extracted = self::extractTitleFromLabel((string) $leader->head_name, (string) $this->name);
+                    if ($extracted !== '') {
+                        return $extracted;
+                    }
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        return '';
+    }
+
+    public static function extractTitleFromLabel(string $label, string $userName): string
+    {
+        $cleanLabel = trim($label);
+        $cleanName = trim($userName);
+        if ($cleanLabel === '') {
+            return '';
+        }
+
+        foreach ([' — ', ' – ', ' - ', ' | '] as $sep) {
+            if (str_contains($cleanLabel, $sep)) {
+                [$left, $right] = array_map('trim', explode($sep, $cleanLabel, 2));
+                if ($cleanName !== '' && mb_strtolower($left, 'UTF-8') === mb_strtolower($cleanName, 'UTF-8')) {
+                    return $right;
+                }
+            }
+        }
+
+        if ($cleanName !== '' && mb_strtolower($cleanLabel, 'UTF-8') === mb_strtolower($cleanName, 'UTF-8')) {
+            return '';
+        }
+
+        return $cleanLabel;
+    }
+
+    public function getDisplayLabelWithTitleAttribute(): string
+    {
+        $title = $this->resolved_job_title;
+        if ($title !== '') {
+            return $this->name . ' — ' . $title;
+        }
+
+        return (string) $this->name;
     }
 
     public function groups(): BelongsToMany

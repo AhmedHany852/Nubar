@@ -13,6 +13,7 @@
             $allFlatKeys[] = $k;
         }
     }
+    $rolePresets = \App\Services\PermissionCatalog::rolePresets(auth()->user());
 @endphp
 
 <div x-data='{
@@ -45,10 +46,20 @@
                 });
             }
         },
+        presets: @json($rolePresets),
+        activePreset: '',
+        applyPreset(id) {
+            const p = this.presets[id];
+            if (!p) return;
+            this.activePreset = id;
+            this.selected = (p.keys || []).slice();
+        },
         selectAll() {
+            this.activePreset = '';
             this.selected = this.allKeys.slice();
         },
         clearAll() {
+            this.activePreset = '';
             this.selected = [];
         }
      }'
@@ -73,6 +84,23 @@
                     class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-rose-50 hover:text-rose-700">
                 ✕ {{ __('إلغاء الكل') }}
             </button>
+        </div>
+    </div>
+
+    <div class="rounded-lg border border-slate-200 bg-white p-3">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-bold text-slate-700">⚡ {{ __('قوالب صلاحيات جاهزة (ضغطة واحدة):') }}</span>
+            <span class="text-[10px] text-slate-400">{{ __('اللوحة الشخصية (لوحتي + عُهدي والاستلام) متاحة تلقائياً لكل موظف.') }}</span>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+            @foreach ($rolePresets as $presetKey => $preset)
+                <button type="button" @click="applyPreset('{{ $presetKey }}')"
+                        :class="activePreset === '{{ $presetKey }}' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'"
+                        class="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition">
+                    <span>{{ $preset['icon'] }}</span>
+                    <span>{{ __($preset['label']) }}</span>
+                </button>
+            @endforeach
         </div>
     </div>
 

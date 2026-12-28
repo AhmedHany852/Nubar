@@ -13,6 +13,7 @@ use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\Imports;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\LookupController;
+use App\Http\Controllers\MyDashboardController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\Tasks;
@@ -63,6 +64,8 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/', [HomeController::class, 'index'])->name('home');
     Route::get('/home', [HomeController::class, 'page'])->name('home.page');
+    Route::get('/my-dashboard', [MyDashboardController::class, 'index'])->name('my_dashboard.index');
+    Route::get('/my-dashboard/responsible-report', [MyDashboardController::class, 'responsibleReport'])->name('my_dashboard.responsible_report');
     Route::get('/files/{folder?}', [FolderController::class, 'show'])
         ->whereNumber('folder')->name('folders.show');
     Route::get('/{folder}', [FolderController::class, 'show'])->whereNumber('folder');
@@ -137,7 +140,6 @@ Route::middleware(['auth', 'active', 'treasury'])->prefix('treasury')->name('tre
 
     Route::middleware('perm:treasury.custodies')->prefix('custodies')->name('custodies.')->group(function () {
         Route::get('/', [Treasury\TreasuryCustodyController::class, 'index'])->name('index');
-        Route::get('/responsible-report', [Treasury\TreasuryCustodyController::class, 'responsibleReport'])->name('responsible_report');
         Route::get('/export', [Treasury\TreasuryCustodyController::class, 'export'])->name('export');
         Route::get('/template', [Treasury\TreasuryCustodyController::class, 'template'])->name('template');
         Route::post('/import', [Treasury\TreasuryCustodyController::class, 'import'])->name('import');
@@ -150,10 +152,20 @@ Route::middleware(['auth', 'active', 'treasury'])->prefix('treasury')->name('tre
         Route::delete('/{custody}', [Treasury\TreasuryCustodyController::class, 'destroy'])->name('destroy');
     });
 
+    Route::get('/custodies/responsible-report', [Treasury\TreasuryCustodyController::class, 'responsibleReport'])
+        ->middleware('perm:treasury.custodies,treasury.responsible_report')
+        ->name('custodies.responsible_report');
+
     Route::get('/analytics', [AnalyticsController::class, 'treasury'])->middleware('perm:treasury.analytics')->name('analytics');
     Route::get('/sector-report', [AnalyticsController::class, 'sectorReport'])->middleware('perm:treasury.sector_report')->name('sector_report');
     Route::get('/archive/{folder?}', [FolderController::class, 'treasuryArchive'])
         ->middleware('perm:treasury.archive')->whereNumber('folder')->name('archive');
+});
+
+Route::middleware(['auth', 'active'])->prefix('my-custodies')->name('my_custodies.')->group(function () {
+    Route::get('/', [Treasury\TreasuryCustodyController::class, 'myCustodies'])->name('index');
+    Route::post('/{custody}/accept', [Treasury\TreasuryCustodyController::class, 'accept'])->name('accept');
+    Route::post('/{custody}/reject', [Treasury\TreasuryCustodyController::class, 'reject'])->name('reject');
 });
 
 Route::middleware(['auth', 'active', 'perm:treasury.settings'])->prefix('treasury/settings')->name('treasury.settings.')->group(function () {

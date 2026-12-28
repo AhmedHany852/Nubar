@@ -10,7 +10,7 @@
 
 <form method="GET" action="{{ route('admin.users.index') }}" class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border bg-white p-3">
     <div class="min-w-[220px] flex-1">
-        <input type="search" name="q" value="{{ request('q') }}" placeholder="{{ __('ابحث بالاسم أو الإيميل...') }}" class="dms-input h-9">
+        <input type="search" name="q" value="{{ request('q') }}" placeholder="{{ __('ابحث بالاسم أو المنصب أو الإيميل...') }}" class="dms-input h-9">
     </div>
     <select name="role" class="dms-select h-9 w-auto min-w-[140px]">
         <option value="">{{ __('كل الأدوار') }}</option>
@@ -51,7 +51,12 @@
         <tbody class="divide-y">
             @foreach ($users as $u)
                 <tr class="hover:bg-slate-50">
-                    <td class="px-4 py-3 font-semibold">{{ $u->name }}</td>
+                    <td class="px-4 py-3">
+                        <div class="font-semibold">{{ $u->name }}</div>
+                        @if ($u->resolved_job_title !== '')
+                            <div class="mt-0.5 text-[11px] text-slate-500">{{ $u->resolved_job_title }}</div>
+                        @endif
+                    </td>
                     <td class="px-4 py-3 text-slate-500" dir="ltr">{{ $u->email }}</td>
                     <td class="px-4 py-3 text-xs">{{ $u->roleLabel() }}</td>
                     <td class="px-4 py-3 text-xs">

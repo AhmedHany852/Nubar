@@ -29,7 +29,7 @@ class HomeController extends Controller
     public function index(Request $request, AccessService $access, FolderController $folders)
     {
         if (!$request->user()->canAccessHome()) {
-            return $folders->show($request, $access, null);
+            return redirect()->route('my_dashboard.index');
         }
 
         return $this->renderHome($request, $access);

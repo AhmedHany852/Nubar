@@ -41,12 +41,34 @@ class TreasurySettingsController extends Controller
             ->unique(fn ($s) => mb_strtolower($s, 'UTF-8'))
             ->values();
 
+        $hasUserTitle = User::hasJobTitleColumn();
+        $userCols = $hasUserTitle ? ['id', 'name', 'job_title', 'email'] : ['id', 'name', 'email'];
+        $users = User::with('hrEmployee')->where('is_active', true)->orderBy('name')->get($userCols);
+
+        $leaderSectorByUserId = $sectorLeaders
+            ->filter(fn ($sl) => $sl->head_user_id)
+            ->keyBy(fn ($sl) => (int) $sl->head_user_id);
+
+        $usersMetaMap = [];
+        foreach ($users as $u) {
+            $title = $u->resolved_job_title;
+            $usersMetaMap[(string) $u->id] = [
+                'id'       => (string) $u->id,
+                'name'     => (string) $u->name,
+                'title'    => $title,
+                'label'    => $title !== '' ? ($u->name . ' — ' . $title) : (string) $u->name,
+                'sector'   => (string) ($leaderSectorByUserId->get((int) $u->id)?->sector_name ?? ''),
+                'edit_url' => route('admin.users.edit', $u),
+            ];
+        }
+
         return view('treasury.settings', [
             'categories'    => TreasuryOption::CATEGORIES,
             'grouped'       => $grouped,
             'sheets'        => $sheets,
             'mainSheets'    => $sheets->where('sheet_type', '!=', TreasurySheet::TYPE_SUB)->values(),
-            'users'         => User::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'users'         => $users,
+            'usersMetaMap'  => $usersMetaMap,
             'sectorLeaders' => $sectorLeaders,
             'sectorOptions' => $sectorOptions,
         ]);
@@ -182,8 +204,24 @@ class TreasurySettingsController extends Controller
     {
         $headUserId = !empty($data['head_user_id']) ? (int) $data['head_user_id'] : null;
         $headName = filled($data['head_name'] ?? null) ? trim((string) $data['head_name']) : null;
-        if ($headUserId && !$headName) {
-            $headName = User::whereKey($headUserId)->value('name');
+        if ($headUserId) {
+            $user = User::with('hrEmployee')->find($headUserId);
+            if ($user) {
+                if (!$headName) {
+                    $headName = $user->display_label_with_title;
+                } else {
+                    // Auto-remember newly entered job title on user profile if empty
+                    $extracted = User::extractTitleFromLabel($headName, (string) $user->name);
+                    if ($extracted !== '' && User::hasJobTitleColumn() && !filled($user->job_title)) {
+                        $user->job_title = mb_substr($extracted, 0, 150);
+                        $user->save();
+                        User::clearDirectoryCache();
+                    }
+                    if ($extracted !== '' && mb_strtolower($headName, 'UTF-8') === mb_strtolower($extracted, 'UTF-8')) {
+                        $headName = $user->name . ' — ' . $extracted;
+                    }
+                }
+            }
         }
 
         return [

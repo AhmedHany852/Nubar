@@ -19,17 +19,21 @@ class UserController extends Controller
     {
         Group::hasPermissionsColumn();
         User::hasPermissionsColumn();
+        $hasJobTitle = User::hasJobTitleColumn();
 
         $q = trim((string) $request->query('q', ''));
         $role = $request->query('role');
         $status = $request->query('status');
 
-        $users = User::with('groups')
-            ->when($q !== '', function ($qry) use ($q) {
+        $users = User::with(['groups', 'hrEmployee'])
+            ->when($q !== '', function ($qry) use ($q, $hasJobTitle) {
                 $term = '%' . addcslashes($q, '%_\\') . '%';
-                $qry->where(function ($sub) use ($term) {
+                $qry->where(function ($sub) use ($term, $hasJobTitle) {
                     $sub->where('name', 'like', $term)
                         ->orWhere('email', 'like', $term);
+                    if ($hasJobTitle) {
+                        $sub->orWhere('job_title', 'like', $term);
+                    }
                 });
             })
             ->when(in_array($role, [User::ROLE_SUPER, User::ROLE_ADMIN, User::ROLE_USER], true), fn ($qry) => $qry->where('role', $role))
@@ -59,6 +63,7 @@ class UserController extends Controller
         $actor = $request->user();
         $data = $request->validate([
             'name'                => 'required|string|max:255',
+            'job_title'           => 'nullable|string|max:150',
             'email'               => 'required|email|max:255|unique:users,email',
             'password'            => 'required|string|min:8',
             'role'                => ['nullable', Rule::in($actor->isSuperAdmin() ? ['user', 'admin', 'super_admin'] : ['user'])],
@@ -78,6 +83,9 @@ class UserController extends Controller
 
         $user = new User();
         $user->name = $data['name'];
+        if (User::hasJobTitleColumn()) {
+            $user->job_title = filled($data['job_title'] ?? null) ? trim((string) $data['job_title']) : null;
+        }
         $user->email = $data['email'];
         $user->password = $data['password'];
         $user->role = $data['role'] ?? 'user';
@@ -103,6 +111,8 @@ class UserController extends Controller
         $this->authorizeEdit($request->user(), $user);
         Group::hasPermissionsColumn();
         User::hasPermissionsColumn();
+        User::hasJobTitleColumn();
+        $user->loadMissing('hrEmployee');
 
         return view('admin.users.form', [
             'user'              => $user,
@@ -119,6 +129,7 @@ class UserController extends Controller
 
         $data = $request->validate([
             'name'                => 'required|string|max:255',
+            'job_title'           => 'nullable|string|max:150',
             'email'               => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'password'            => 'nullable|string|min:8',
             'role'                => ['nullable', Rule::in(['user', 'admin', 'super_admin'])],
@@ -136,6 +147,9 @@ class UserController extends Controller
 
         $isSelf = $user->is($actor);
         $user->name = $data['name'];
+        if (User::hasJobTitleColumn()) {
+            $user->job_title = filled($data['job_title'] ?? null) ? trim((string) $data['job_title']) : null;
+        }
         $user->email = $data['email'];
         if (!empty($data['password'])) {
             $user->password = $data['password'];
