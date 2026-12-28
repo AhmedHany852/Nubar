@@ -40,6 +40,12 @@ class TreasuryCustody extends Model
         'employee_id',
         'holder_user_id',
         'holder_name',
+        'sector',
+        'sector_head_user_id',
+        'sector_head_name',
+        'sector_manager_user_ids',
+        'sector_managers',
+        'routed_through_sector',
         'issued_date',
         'due_date',
         'issued_amount',
@@ -63,6 +69,9 @@ class TreasuryCustody extends Model
             'settled_expenses_amount' => 'decimal:2',
             'returned_cash_amount'    => 'decimal:2',
             'remaining_amount'        => 'decimal:2',
+            'sector_manager_user_ids' => 'array',
+            'sector_managers'         => 'array',
+            'routed_through_sector'   => 'boolean',
         ];
     }
 
@@ -84,6 +93,36 @@ class TreasuryCustody extends Model
     public function holderUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'holder_user_id');
+    }
+
+    public function sectorHead(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sector_head_user_id');
+    }
+
+    public function getDisplaySectorHeadNameAttribute(): string
+    {
+        return trim((string) ($this->sector_head_name ?: $this->sectorHead?->name ?: ''));
+    }
+
+    public function getSectorManagersListAttribute(): array
+    {
+        $items = is_array($this->sector_managers) ? $this->sector_managers : [];
+
+        return array_values(array_unique(array_filter(array_map(
+            static fn ($item) => trim((string) $item),
+            $items
+        ), static fn ($item) => $item !== '')));
+    }
+
+    public function getSectorManagersTextAttribute(): string
+    {
+        return implode('، ', $this->sector_managers_list);
+    }
+
+    public function hasSectorRouting(): bool
+    {
+        return filled($this->sector) || filled($this->display_sector_head_name) || !empty($this->sector_managers_list);
     }
 
     public function settlements(): HasMany

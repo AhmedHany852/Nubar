@@ -240,27 +240,42 @@ class TreasuryController extends Controller
         abort_unless($request->user()->isAdmin() || $request->user()->hasPermission('treasury.settings'), 403);
 
         $data = $request->validate([
-            'title'             => 'required|string|max:150',
-            'title_en'          => 'nullable|string|max:150',
-            'sheet_type'        => ['nullable', Rule::in([TreasurySheet::TYPE_MAIN, TreasurySheet::TYPE_SUB])],
-            'parent_sheet_id'   => 'nullable|exists:treasury_sheets,id',
-            'custodian_user_id' => 'nullable|exists:users,id',
-            'opening_balance'   => 'required|numeric|min:-999999999999.99|max:999999999999.99',
-            'currency'          => 'required|string|max:20',
+            'title'                => 'required|string|max:150',
+            'title_en'             => 'nullable|string|max:150',
+            'sheet_type'           => ['nullable', Rule::in([TreasurySheet::TYPE_MAIN, TreasurySheet::TYPE_SUB])],
+            'parent_sheet_id'      => 'nullable|exists:treasury_sheets,id',
+            'custodian_user_id'    => 'nullable|exists:users,id',
+            'sector'               => 'nullable|string|max:150',
+            'sector_head_user_id'  => 'nullable|exists:users,id',
+            'sector_head_name'     => 'nullable|string|max:150',
+            'sector_managers_text' => 'nullable|string|max:500',
+            'opening_balance'      => 'required|numeric|min:-999999999999.99|max:999999999999.99',
+            'currency'             => 'required|string|max:20',
         ]);
 
         $type = $data['sheet_type'] ?? TreasurySheet::TYPE_MAIN;
+        $sector = filled($data['sector'] ?? null) ? trim((string) $data['sector']) : null;
+        $headUserId = $data['sector_head_user_id'] ?? null;
+        $headName = filled($data['sector_head_name'] ?? null) ? trim((string) $data['sector_head_name']) : null;
+        if ($headUserId && !$headName) {
+            $headName = \App\Models\User::whereKey($headUserId)->value('name');
+        }
+        $managers = \App\Models\TreasurySectorLeader::parseNamesList($data['sector_managers_text'] ?? null);
 
         $sheet = TreasurySheet::create([
-            'title'             => trim($data['title']),
-            'title_en'          => filled($data['title_en'] ?? null) ? trim($data['title_en']) : null,
-            'sheet_type'        => $type,
-            'parent_sheet_id'   => $type === TreasurySheet::TYPE_SUB ? ($data['parent_sheet_id'] ?? null) : null,
-            'custodian_user_id' => $data['custodian_user_id'] ?? null,
-            'opening_balance'   => $data['opening_balance'],
-            'currency'          => strtoupper($data['currency']),
-            'status'            => 'open',
-            'created_by'        => $request->user()->id,
+            'title'                   => trim($data['title']),
+            'title_en'                => filled($data['title_en'] ?? null) ? trim($data['title_en']) : null,
+            'sheet_type'              => $type,
+            'parent_sheet_id'         => $type === TreasurySheet::TYPE_SUB ? ($data['parent_sheet_id'] ?? null) : null,
+            'custodian_user_id'       => $data['custodian_user_id'] ?? null,
+            'sector'                  => $sector,
+            'sector_head_user_id'     => $headUserId,
+            'sector_head_name'        => $headName,
+            'sector_managers'         => $managers ?: null,
+            'opening_balance'         => $data['opening_balance'],
+            'currency'                => strtoupper($data['currency']),
+            'status'                  => 'open',
+            'created_by'              => $request->user()->id,
         ]);
 
         return redirect()->route('treasury.index', ['sheet_id' => $sheet->id])
@@ -272,25 +287,47 @@ class TreasuryController extends Controller
         abort_unless($request->user()->isAdmin() || $request->user()->hasPermission('treasury.settings'), 403);
 
         $data = $request->validate([
-            'title'             => 'required|string|max:150',
-            'title_en'          => 'nullable|string|max:150',
-            'sheet_type'        => ['nullable', Rule::in([TreasurySheet::TYPE_MAIN, TreasurySheet::TYPE_SUB])],
-            'parent_sheet_id'   => ['nullable', 'exists:treasury_sheets,id', Rule::notIn([$sheet->id])],
-            'custodian_user_id' => 'nullable|exists:users,id',
-            'opening_balance'   => 'required|numeric|min:-999999999999.99|max:999999999999.99',
-            'currency'          => 'required|string|max:20',
+            'title'                => 'required|string|max:150',
+            'title_en'             => 'nullable|string|max:150',
+            'sheet_type'           => ['nullable', Rule::in([TreasurySheet::TYPE_MAIN, TreasurySheet::TYPE_SUB])],
+            'parent_sheet_id'      => ['nullable', 'exists:treasury_sheets,id', Rule::notIn([$sheet->id])],
+            'custodian_user_id'    => 'nullable|exists:users,id',
+            'sector'               => 'nullable|string|max:150',
+            'sector_head_user_id'  => 'nullable|exists:users,id',
+            'sector_head_name'     => 'nullable|string|max:150',
+            'sector_managers_text' => 'nullable|string|max:500',
+            'opening_balance'      => 'required|numeric|min:-999999999999.99|max:999999999999.99',
+            'currency'             => 'required|string|max:20',
         ]);
 
         $type = $data['sheet_type'] ?? $sheet->sheet_type ?? TreasurySheet::TYPE_MAIN;
+        $sector = $request->has('sector')
+            ? (filled($data['sector'] ?? null) ? trim((string) $data['sector']) : null)
+            : $sheet->sector;
+
+        $headUserId = $request->has('sector_head_user_id') ? ($data['sector_head_user_id'] ?? null) : $sheet->sector_head_user_id;
+        $headName = $request->has('sector_head_name')
+            ? (filled($data['sector_head_name'] ?? null) ? trim((string) $data['sector_head_name']) : null)
+            : $sheet->sector_head_name;
+        if ($request->has('sector_head_user_id') && $headUserId && !$headName) {
+            $headName = \App\Models\User::whereKey($headUserId)->value('name');
+        }
+        $managers = $request->has('sector_managers_text')
+            ? (\App\Models\TreasurySectorLeader::parseNamesList($data['sector_managers_text'] ?? null) ?: null)
+            : $sheet->sector_managers;
 
         $sheet->update([
-            'title'             => trim($data['title']),
-            'title_en'          => filled($data['title_en'] ?? null) ? trim($data['title_en']) : null,
-            'sheet_type'        => $type,
-            'parent_sheet_id'   => $type === TreasurySheet::TYPE_SUB ? ($data['parent_sheet_id'] ?? null) : null,
-            'custodian_user_id' => $data['custodian_user_id'] ?? null,
-            'opening_balance'   => $data['opening_balance'],
-            'currency'          => strtoupper($data['currency']),
+            'title'               => trim($data['title']),
+            'title_en'            => filled($data['title_en'] ?? null) ? trim($data['title_en']) : null,
+            'sheet_type'          => $type,
+            'parent_sheet_id'     => $type === TreasurySheet::TYPE_SUB ? ($data['parent_sheet_id'] ?? null) : null,
+            'custodian_user_id'   => $data['custodian_user_id'] ?? null,
+            'sector'              => $sector,
+            'sector_head_user_id' => $headUserId,
+            'sector_head_name'    => $headName,
+            'sector_managers'     => $managers,
+            'opening_balance'     => $data['opening_balance'],
+            'currency'            => strtoupper($data['currency']),
         ]);
 
         ActivityLog::record('treasury_option_saved', $sheet);

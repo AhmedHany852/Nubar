@@ -22,7 +22,7 @@
         <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">{{ $sheets->count() }}</span>
     </div>
 
-    <form method="POST" action="{{ route('treasury.sheets.store') }}" class="mb-4 grid items-end gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
+    <form method="POST" action="{{ route('treasury.sheets.store') }}" class="mb-4 grid items-end gap-2.5 sm:grid-cols-4 lg:grid-cols-9">
         @csrf
         <div>
             <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('اسم الدفتر (عربي)') }}</label>
@@ -49,6 +49,10 @@
             </select>
         </div>
         <div>
+            <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('القطاع') }}</label>
+            <input type="text" name="sector" list="treasury-sector-options" maxlength="150" placeholder="{{ __('مثلاً: القطاع التجاري') }}" class="dms-input">
+        </div>
+        <div>
             <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('أمين الخزنة') }}</label>
             <select name="custodian_user_id" class="dms-select">
                 <option value="">{{ __('غير محدد') }}</option>
@@ -68,9 +72,15 @@
         <button class="btn-brand h-10 rounded-lg px-3 text-xs font-semibold whitespace-nowrap">{{ __('إضافة دفتر') }}</button>
     </form>
 
+    <datalist id="treasury-sector-options">
+        @foreach ($sectorOptions as $sOpt)
+            <option value="{{ $sOpt }}"></option>
+        @endforeach
+    </datalist>
+
     <div class="divide-y divide-slate-100 border-t border-slate-100">
         @forelse ($sheets as $sheet)
-            <form method="POST" action="{{ route('treasury.sheets.update', $sheet) }}" class="grid items-center gap-2.5 py-3 sm:grid-cols-4 lg:grid-cols-8">
+            <form method="POST" action="{{ route('treasury.sheets.update', $sheet) }}" class="grid items-center gap-2.5 py-3 sm:grid-cols-4 lg:grid-cols-9">
                 @csrf @method('PATCH')
                 <input type="text" name="title" value="{{ $sheet->title }}" required maxlength="150" placeholder="{{ __('الاسم (عربي)') }}" class="dms-input h-9 text-xs">
                 <input type="text" name="title_en" value="{{ $sheet->title_en }}" maxlength="150" dir="ltr" placeholder="{{ __('الاسم (إنجليزي)') }}" class="dms-input h-9 text-xs">
@@ -86,6 +96,7 @@
                         @endif
                     @endforeach
                 </select>
+                <input type="text" name="sector" value="{{ $sheet->sector }}" list="treasury-sector-options" maxlength="150" placeholder="{{ __('القطاع') }}" class="dms-input h-9 text-xs">
                 <select name="custodian_user_id" class="dms-select h-9 text-xs">
                     <option value="">{{ __('غير محدد') }}</option>
                     @foreach ($users as $u)
@@ -98,6 +109,93 @@
             </form>
         @empty
             <div class="py-5 text-center text-xs text-slate-400">{{ __('لا توجد دفاتر خزنة بعد.') }}</div>
+        @endforelse
+    </div>
+</div>
+
+{{-- Single Responsible Person per Sector (Sub-Treasury Custody Routing) --}}
+<div class="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+            <h2 class="text-sm font-bold text-slate-900">{{ __('المسؤول عن عُهد كل قطاع / خزنة فرعية') }}</h2>
+            <p class="mt-0.5 text-xs text-slate-500">{{ __('حدّد مسؤولاً واحداً لكل قطاع (مثلاً: قطاع الصيانة ← مدير الصيانة)، وأي عهدة تذهب لخزنة فرعية تابعة له تتسجل تلقائياً عن طريقه.') }}</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <a href="{{ route('treasury.custodies.responsible_report') }}"
+               class="inline-flex h-8 items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-3 text-[11px] font-bold text-sky-800 hover:bg-sky-100">
+                <span>📊 {{ __('تقرير عُهد مسؤول') }}</span>
+            </a>
+            <span class="rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 tabular-nums">{{ $sectorLeaders->count() }}</span>
+        </div>
+    </div>
+
+    <form method="POST" action="{{ route('treasury.settings.sector_leaders.store') }}" class="mb-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+        @csrf
+        <div class="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-12">
+            <div class="lg:col-span-3">
+                <label class="mb-1 block text-[11px] font-semibold text-slate-600">{{ __('القطاع') }} <span class="text-rose-500">*</span></label>
+                <input type="text" name="sector_name" list="treasury-sector-options" required maxlength="150"
+                       placeholder="{{ __('مثلاً: الصيانة') }}" class="dms-input h-9 text-xs">
+            </div>
+            <div class="lg:col-span-3">
+                <label class="mb-1 block text-[11px] font-semibold text-slate-600">{{ __('المسؤول (من المستخدمين)') }}</label>
+                <select name="head_user_id" class="dms-select h-9 text-xs"
+                        onchange="const hn = this.form.querySelector('input[name=head_name]'); if (hn && this.value) hn.value = this.options[this.selectedIndex].text.trim();">
+                    <option value="">{{ __('— اختر أو اكتب بالجانب —') }}</option>
+                    @foreach ($users as $u)
+                        <option value="{{ $u->id }}">{{ $u->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="lg:col-span-4">
+                <label class="mb-1 block text-[11px] font-semibold text-slate-600">{{ __('اسم أو منصب المسؤول (مثل: مدير الصيانة)') }}</label>
+                <input type="text" name="head_name" maxlength="150" placeholder="{{ __('مثلاً: مدير الصيانة') }}" class="dms-input h-9 text-xs">
+            </div>
+            <div class="lg:col-span-2">
+                <button class="btn-brand h-9 w-full rounded-lg px-4 text-xs font-semibold">{{ __('حفظ المسؤول') }}</button>
+            </div>
+        </div>
+    </form>
+
+    <div class="divide-y divide-slate-100 border-t border-slate-100">
+        @forelse ($sectorLeaders as $sl)
+            <div class="py-3">
+                <form method="POST" action="{{ route('treasury.settings.sector_leaders.update', $sl) }}" class="grid items-center gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+                    @csrf @method('PUT')
+                    <div class="lg:col-span-3">
+                        <input type="text" name="sector_name" value="{{ $sl->sector_name }}" required maxlength="150"
+                               class="dms-input h-9 text-xs font-bold" placeholder="{{ __('القطاع') }}">
+                    </div>
+                    <div class="lg:col-span-3">
+                        <select name="head_user_id" class="dms-select h-9 text-xs"
+                                onchange="const hn = this.form.querySelector('input[name=head_name]'); if (hn) hn.value = this.value ? this.options[this.selectedIndex].text.trim() : '';">
+                            <option value="">{{ __('— يدوي / بدون ربط بمستخدم —') }}</option>
+                            @foreach ($users as $u)
+                                <option value="{{ $u->id }}" @selected((int) $sl->head_user_id === (int) $u->id)>{{ $u->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="lg:col-span-3">
+                        <input type="text" name="head_name" value="{{ $sl->display_head_name }}" maxlength="150"
+                               class="dms-input h-9 text-xs" placeholder="{{ __('مثلاً: مدير الصيانة') }}">
+                    </div>
+                    <div class="flex items-center justify-end gap-1.5 lg:col-span-3">
+                        <a href="{{ route('treasury.custodies.responsible_report', ['leader' => $sl->display_head_name, 'sector' => $sl->sector_name]) }}"
+                           class="inline-flex h-9 items-center rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-[11px] font-bold text-sky-800 hover:bg-sky-100 whitespace-nowrap">
+                            {{ __('تقرير') }}
+                        </a>
+                        <button class="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">{{ __('حفظ') }}</button>
+                        <button type="submit" form="del-leader-{{ $sl->id }}"
+                                onclick="return confirm(@js(__('حذف ربط هذا القطاع؟')))"
+                                class="h-9 rounded-lg px-2.5 text-xs font-semibold text-red-600 hover:bg-red-50">{{ __('حذف') }}</button>
+                    </div>
+                </form>
+                <form id="del-leader-{{ $sl->id }}" method="POST" action="{{ route('treasury.settings.sector_leaders.destroy', $sl) }}" class="hidden">
+                    @csrf @method('DELETE')
+                </form>
+            </div>
+        @empty
+            <div class="py-6 text-center text-xs text-slate-400">{{ __('لم يتم تحديد مسؤولين للقطاعات بعد.') }}</div>
         @endforelse
     </div>
 </div>

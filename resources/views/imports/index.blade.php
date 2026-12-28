@@ -99,6 +99,9 @@
                     'active'    => __('الشحنات الجارية'),
                     'clearance' => __('الميناء والتخليص'),
                     'delayed'   => __('متأخرة الوصول'),
+                    'unpaid'    => __('لم يُسدد') . ' (' . ($summary['unpaid_count'] ?? 0) . ')',
+                    'partial'   => __('سداد جزئي') . ' (' . ($summary['partial_count'] ?? 0) . ')',
+                    'paid'      => __('مسدد بالكامل'),
                     'received'  => __('تم الاستلام بالمخزن'),
                 ];
             @endphp
@@ -205,6 +208,15 @@
                                     </div>
                                 @endif
 
+                                @php
+                                    $shPay = $sh->paymentSummary();
+                                    $shBarColor = match ($shPay['supplier_status']) {
+                                        'paid'     => 'bg-emerald-500',
+                                        'partial'  => 'bg-amber-500',
+                                        'overpaid' => 'bg-sky-500',
+                                        default    => 'bg-rose-400',
+                                    };
+                                @endphp
                                 <div class="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px]">
                                     <span class="font-bold text-slate-900 tabular-nums" dir="ltr">
                                         {{ number_format($sh->goods_amount_fx, 0) }} {{ $sh->currency }}
@@ -212,6 +224,22 @@
                                     <span class="font-bold text-emerald-700 tabular-nums" dir="ltr">
                                         {{ number_format($sh->landed_cost_local, 0) }} {{ $config['local_currency'] }}
                                     </span>
+                                </div>
+
+                                <div class="mt-1.5 space-y-1">
+                                    <div class="flex items-center justify-between text-[10px]">
+                                        <span class="rounded-full px-1.5 py-0.5 font-bold {{ \App\Models\ImportShipment::paymentStatusBadgeClass($shPay['supplier_status']) }}">
+                                            {{ __(\App\Models\ImportShipment::PAYMENT_STATUSES[$shPay['supplier_status']] ?? $shPay['supplier_status']) }} {{ $shPay['supplier_pct'] }}%
+                                        </span>
+                                        @if ($shPay['remaining_supplier_fx'] > 0)
+                                            <span class="font-mono font-semibold text-rose-700" dir="ltr">
+                                                {{ __('باقي') }}: {{ number_format($shPay['remaining_supplier_fx'], 0) }} {{ $shPay['currency'] }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                    <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                                        <div class="h-full rounded-full {{ $shBarColor }}" style="width: {{ $shPay['supplier_pct'] }}%"></div>
+                                    </div>
                                 </div>
 
                                 @if ($sh->expected_arrival_date || $sh->bank_documents_count > 0 || $sh->attachments_count > 0)
@@ -250,12 +278,22 @@
                             <th class="px-4 py-3 text-start font-semibold">{{ __('الشحن / البوليصة') }}</th>
                             <th class="px-4 py-3 text-start font-semibold">{{ __('المرحلة') }}</th>
                             <th class="px-4 py-3 text-end font-semibold">{{ __('قيمة البضاعة') }}</th>
+                            <th class="px-4 py-3 text-start font-semibold">{{ __('السداد / المتبقي') }}</th>
                             <th class="px-4 py-3 text-end font-semibold">{{ __('إجمالي التكلفة') }}</th>
                             <th class="px-4 py-3 text-start font-semibold">{{ __('الوصول المتوقع') }}</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @forelse ($shipments as $sh)
+                            @php
+                                $shPay = $sh->paymentSummary();
+                                $shBarColor = match ($shPay['supplier_status']) {
+                                    'paid'     => 'bg-emerald-500',
+                                    'partial'  => 'bg-amber-500',
+                                    'overpaid' => 'bg-sky-500',
+                                    default    => 'bg-rose-400',
+                                };
+                            @endphp
                             <tr class="hover:bg-slate-50/70">
                                 <td class="px-4 py-3">
                                     <a href="{{ route('imports.shipments.show', $sh) }}" class="font-bold text-slate-900 hover:text-brand">{{ $sh->title }}</a>
@@ -274,6 +312,20 @@
                                 <td class="px-4 py-3 text-end font-mono font-semibold text-slate-800" dir="ltr">
                                     {{ number_format($sh->goods_amount_fx, 2) }} {{ $sh->currency }}
                                 </td>
+                                <td class="px-4 py-3">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ \App\Models\ImportShipment::paymentStatusBadgeClass($shPay['supplier_status']) }}">
+                                            {{ __(\App\Models\ImportShipment::PAYMENT_STATUSES[$shPay['supplier_status']] ?? $shPay['supplier_status']) }}
+                                        </span>
+                                        <span class="font-mono text-[10px] text-slate-500" dir="ltr">{{ $shPay['supplier_pct'] }}%</span>
+                                    </div>
+                                    <div class="mt-1 h-1 w-28 overflow-hidden rounded-full bg-slate-100">
+                                        <div class="h-full rounded-full {{ $shBarColor }}" style="width: {{ $shPay['supplier_pct'] }}%"></div>
+                                    </div>
+                                    @if ($shPay['remaining_supplier_fx'] > 0)
+                                        <div class="mt-0.5 font-mono text-[10px] text-rose-700" dir="ltr">{{ __('باقي') }}: {{ number_format($shPay['remaining_supplier_fx'], 2) }} {{ $shPay['currency'] }}</div>
+                                    @endif
+                                </td>
                                 <td class="px-4 py-3 text-end font-mono font-bold text-emerald-700" dir="ltr">
                                     {{ number_format($sh->landed_cost_local, 2) }} {{ $config['local_currency'] }}
                                 </td>
@@ -283,7 +335,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="px-4 py-12 text-center text-slate-400">{{ __('لا توجد شحنات استيراد مطابقة للبحث') }}</td>
+                                <td colspan="8" class="px-4 py-12 text-center text-slate-400">{{ __('لا توجد شحنات استيراد مطابقة للبحث') }}</td>
                             </tr>
                         @endforelse
                     </tbody>

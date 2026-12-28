@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Treasury;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\TreasuryOption;
+use App\Models\TreasurySectorLeader;
 use App\Models\TreasurySheet;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -22,17 +23,32 @@ class TreasurySettingsController extends Controller
             ->get()
             ->groupBy('category');
 
-        $sheets = TreasurySheet::with(['parentSheet', 'custodian'])
+        $sheets = TreasurySheet::with(['parentSheet', 'custodian', 'sectorHead'])
             ->orderByRaw("CASE WHEN sheet_type = 'main' THEN 0 ELSE 1 END")
             ->orderBy('id')
             ->get();
 
+        $sectorLeaders = TreasurySectorLeader::with('headUser')
+            ->orderBy('sector_name')
+            ->get();
+
+        $sectorOptions = collect($grouped->get('sector', collect()))
+            ->pluck('label')
+            ->merge($sectorLeaders->pluck('sector_name'))
+            ->merge($sheets->pluck('sector'))
+            ->map(fn ($s) => trim((string) $s))
+            ->filter()
+            ->unique(fn ($s) => mb_strtolower($s, 'UTF-8'))
+            ->values();
+
         return view('treasury.settings', [
-            'categories' => TreasuryOption::CATEGORIES,
-            'grouped'    => $grouped,
-            'sheets'     => $sheets,
-            'mainSheets' => $sheets->where('sheet_type', '!=', TreasurySheet::TYPE_SUB)->values(),
-            'users'      => User::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'categories'    => TreasuryOption::CATEGORIES,
+            'grouped'       => $grouped,
+            'sheets'        => $sheets,
+            'mainSheets'    => $sheets->where('sheet_type', '!=', TreasurySheet::TYPE_SUB)->values(),
+            'users'         => User::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'sectorLeaders' => $sectorLeaders,
+            'sectorOptions' => $sectorOptions,
         ]);
     }
 
@@ -95,5 +111,87 @@ class TreasurySettingsController extends Controller
         $option->delete();
 
         return back()->with('success', __('تم حذف الخيار'));
+    }
+
+    public function storeSectorLeader(Request $request)
+    {
+        $data = $request->validate([
+            'sector_name'        => 'required|string|max:150',
+            'head_user_id'       => 'nullable|exists:users,id',
+            'head_name'          => 'nullable|string|max:150',
+            'notes'              => 'nullable|string|max:250',
+        ]);
+
+        $sectorName = trim($data['sector_name']);
+        $payload = $this->buildSectorLeaderPayload($data);
+
+        $existing = TreasurySectorLeader::whereRaw('LOWER(TRIM(sector_name)) = ?', [mb_strtolower($sectorName, 'UTF-8')])->first();
+        if ($existing) {
+            $existing->update(array_merge(['sector_name' => $sectorName], $payload));
+            $leader = $existing;
+        } else {
+            $leader = TreasurySectorLeader::create(array_merge(['sector_name' => $sectorName], $payload));
+        }
+
+        if (!TreasuryOption::where('category', 'sector')->whereRaw('LOWER(TRIM(label)) = ?', [mb_strtolower($sectorName, 'UTF-8')])->exists()) {
+            TreasuryOption::create([
+                'category'   => 'sector',
+                'label'      => $sectorName,
+                'sort_order' => 0,
+                'is_active'  => true,
+            ]);
+        }
+
+        ActivityLog::record('treasury_option_saved', $leader, ['sector' => $sectorName]);
+
+        return back()->with('success', __('تم حفظ المسؤول عن القطاع بنجاح'));
+    }
+
+    public function updateSectorLeader(Request $request, TreasurySectorLeader $leader)
+    {
+        $data = $request->validate([
+            'sector_name'  => [
+                'required',
+                'string',
+                'max:150',
+                Rule::unique('treasury_sector_leaders', 'sector_name')->ignore($leader->id),
+            ],
+            'head_user_id' => 'nullable|exists:users,id',
+            'head_name'    => 'nullable|string|max:150',
+            'notes'        => 'nullable|string|max:250',
+        ]);
+
+        $sectorName = trim($data['sector_name']);
+        $payload = $this->buildSectorLeaderPayload($data);
+
+        $leader->update(array_merge(['sector_name' => $sectorName], $payload));
+        ActivityLog::record('treasury_option_saved', $leader, ['sector' => $sectorName]);
+
+        return back()->with('success', __('تم تحديث المسؤول عن القطاع بنجاح'));
+    }
+
+    public function destroySectorLeader(TreasurySectorLeader $leader)
+    {
+        ActivityLog::record('treasury_option_saved', $leader, ['deleted_sector' => $leader->sector_name]);
+        $leader->delete();
+
+        return back()->with('success', __('تم حذف ربط القطاع'));
+    }
+
+    private function buildSectorLeaderPayload(array $data): array
+    {
+        $headUserId = !empty($data['head_user_id']) ? (int) $data['head_user_id'] : null;
+        $headName = filled($data['head_name'] ?? null) ? trim((string) $data['head_name']) : null;
+        if ($headUserId && !$headName) {
+            $headName = User::whereKey($headUserId)->value('name');
+        }
+
+        return [
+            'head_user_id'     => $headUserId,
+            'head_name'        => $headName,
+            'manager_user_ids' => null,
+            'managers'         => null,
+            'notes'            => filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null,
+        ];
     }
 }

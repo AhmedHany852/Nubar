@@ -10,6 +10,13 @@
     issueTargetId: @js($subSheets->first()?->id ?? ''),
     issueAmount: '',
     issuePurpose: '',
+    issueSector: '',
+    issueHeadUserId: '',
+    issueHeadName: '',
+    issueManagerUserIds: [],
+    issueManagersText: '',
+    sectorLeadersMap: @js($sectorLeadersMap ?? []),
+    subSheetRoutingMap: @js($subSheetRoutingMap ?? []),
     settleCustody: null,
     settlePicker: false,
     openCustodiesList: @js($openCustodyOptions ?? []),
@@ -17,12 +24,44 @@
     settleAmount: '',
     settleTargetSheetId: '',
     detailCustody: null,
+    applyRouting(r) {
+        if (!r) return;
+        this.issueSector = r.sector || '';
+        this.issueHeadUserId = r.head_user_id ? String(r.head_user_id) : '';
+        this.issueHeadName = r.head_name || '';
+        this.issueManagerUserIds = Array.isArray(r.manager_user_ids) ? r.manager_user_ids.map(String) : [];
+        this.issueManagersText = r.managers_text || '';
+    },
+    onTargetSheetChange() {
+        const r = this.subSheetRoutingMap[String(this.issueTargetId)];
+        if (r && (r.sector || r.head_name || r.managers_text)) {
+            this.applyRouting(r);
+        }
+    },
+    onSectorChange() {
+        const key = (this.issueSector || '').trim().toLowerCase();
+        const r = this.sectorLeadersMap[key];
+        if (r) {
+            this.issueHeadUserId = r.head_user_id ? String(r.head_user_id) : '';
+            this.issueHeadName = r.head_name || '';
+            this.issueManagerUserIds = Array.isArray(r.manager_user_ids) ? r.manager_user_ids.map(String) : [];
+            this.issueManagersText = r.managers_text || '';
+        }
+    },
     openIssue(type, sourceId, targetId, amount, purpose) {
         this.issueType = type || 'employee';
         this.issueSourceId = sourceId ? String(sourceId) : String(@js($sheets->first()?->id ?? ''));
         this.issueTargetId = targetId ? String(targetId) : String(@js($subSheets->first()?->id ?? ''));
         this.issueAmount = amount || '';
         this.issuePurpose = purpose || '';
+        this.issueSector = '';
+        this.issueHeadUserId = '';
+        this.issueHeadName = '';
+        this.issueManagerUserIds = [];
+        this.issueManagersText = '';
+        if (this.issueType === 'sheet' && this.issueTargetId) {
+            this.onTargetSheetChange();
+        }
         this.issueModal = true;
     },
     openSettle(payload, fromHeader = false) {
@@ -88,6 +127,10 @@
                 </svg>
                 <span>{{ __('نموذج الاستيراد') }}</span>
             </a>
+            <a href="{{ route('treasury.custodies.responsible_report') }}"
+               class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 whitespace-nowrap shrink-0">
+                <span>📊 {{ __('تقرير مسؤول') }}</span>
+            </a>
             <a href="{{ route('treasury.index') }}"
                class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0">
                 <span>📒 {{ __('يومية الخزنة') }}</span>
@@ -118,7 +161,7 @@
     </div>
 
     {{-- Active Holders Quick Balance Strip --}}
-    @if ($tab !== 'balances' && $activeHolders->isNotEmpty())
+    @if (!in_array($tab, ['balances', 'sectors'], true) && $activeHolders->isNotEmpty())
         <div class="mb-5 rounded-xl border border-slate-200 bg-white p-4">
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
@@ -143,6 +186,11 @@
                                 <span class="mt-0.5 inline-block text-[11px] text-slate-500">
                                     {{ $holder->holder_type === 'sheet' ? __('خزنة فرعية') : __('موظف') }} · {{ $holder->open_count }} {{ __('عهدة مفتوحة') }}
                                 </span>
+                                @if ($holder->sector_head_name || $holder->sector)
+                                    <div class="mt-1 truncate text-[10px] font-medium text-sky-700" title="{{ trim(($holder->sector ? $holder->sector . ' · ' : '') . ($holder->sector_head_name ?? '')) }}">
+                                        {{ __('عن طريق:') }} {{ $holder->sector_head_name ?: $holder->sector }}
+                                    </div>
+                                @endif
                             </div>
                             @if ($holder->first_open)
                                 <button type="button"
@@ -185,13 +233,34 @@
                 <span>👤 {{ __('أرصدة الأشخاص') }}</span>
                 <span class="rounded bg-slate-200/80 px-1.5 py-0.2 text-[10px] font-bold text-slate-700 tabular-nums">{{ $tabCounts['balances'] }}</span>
             </a>
+            <a href="{{ route('treasury.custodies.index', array_merge(request()->except('tab', 'status', 'page'), ['tab' => 'sectors'])) }}"
+               class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition {{ $tab === 'sectors' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
+                <span>🏛️ {{ __('المسؤولون') }}</span>
+                <span class="rounded bg-sky-100 px-1.5 py-0.2 text-[10px] font-bold text-sky-800 tabular-nums">{{ $tabCounts['sectors'] ?? 0 }}</span>
+            </a>
         </div>
 
         <form method="GET" action="{{ route('treasury.custodies.index') }}" class="flex flex-wrap items-center gap-2">
             <input type="hidden" name="tab" value="{{ $tab }}">
-            <input type="search" name="q" value="{{ $search }}" placeholder="{{ __('ابحث بالاسم أو الكود...') }}"
+            <input type="search" name="q" value="{{ $search }}" placeholder="{{ __('ابحث بالاسم أو الكود أو المسؤول...') }}"
                    class="dms-input h-9 w-52 text-xs">
-            @if ($tab !== 'balances' && $sheets->count() > 1)
+            @if ($tab !== 'sectors' && ($responsibleOptions ?? collect())->isNotEmpty())
+                <select name="leader" class="dms-select h-9 w-auto min-w-[140px] text-xs">
+                    <option value="">{{ __('كل المسؤولين') }}</option>
+                    @foreach ($responsibleOptions as $respOpt)
+                        <option value="{{ $respOpt }}" @selected($leaderFilter === $respOpt)>{{ $respOpt }}</option>
+                    @endforeach
+                </select>
+            @endif
+            @if ($tab !== 'sectors' && ($sectorOptions ?? collect())->isNotEmpty())
+                <select name="sector" class="dms-select h-9 w-auto min-w-[130px] text-xs">
+                    <option value="">{{ __('كل القطاعات') }}</option>
+                    @foreach ($sectorOptions as $sOpt)
+                        <option value="{{ $sOpt }}" @selected($sectorFilter === $sOpt)>{{ $sOpt }}</option>
+                    @endforeach
+                </select>
+            @endif
+            @if (!in_array($tab, ['balances', 'sectors'], true) && $sheets->count() > 1)
                 <select name="source_sheet_id" class="dms-select h-9 w-auto min-w-[140px] text-xs">
                     <option value="">{{ __('كل الخزن') }}</option>
                     @foreach ($sheets as $sh)
@@ -200,7 +269,7 @@
                 </select>
             @endif
             <button class="btn-brand h-9 rounded-lg px-3.5 text-xs font-semibold">{{ __('بحث') }}</button>
-            @if ($search !== '' || $sheetFilter || $holderTypeFilter !== '' || $statusFilter !== '')
+            @if ($search !== '' || $sheetFilter || $sectorFilter !== '' || $leaderFilter !== '' || $holderTypeFilter !== '' || $statusFilter !== '')
                 <a href="{{ route('treasury.custodies.index', ['tab' => $tab]) }}"
                    class="inline-flex h-9 items-center rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 hover:bg-slate-50">
                     {{ __('مسح') }}
@@ -209,7 +278,69 @@
         </form>
     </div>
 
-    @if ($tab === 'balances')
+    @if ($tab === 'sectors')
+        {{-- Single Responsible Person Summary Table --}}
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-2.5 text-xs text-sky-900">
+            <span>{{ __('يعرض هذا الجدول إجمالي العُهد التي تمر عن طريق كل مسؤول (مثل: مدير الصيانة) مع زر لفتح تقريره الكامل.') }}</span>
+            <a href="{{ route('treasury.settings.index') }}" class="font-bold text-sky-800 hover:underline whitespace-nowrap">
+                {{ __('ضبط مسؤولي القطاعات') }} ←
+            </a>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table class="w-full whitespace-nowrap text-xs">
+                <thead class="border-b border-slate-200 bg-slate-50/90 text-[11px] font-semibold text-slate-500">
+                    <tr>
+                        <th class="px-4 py-3 text-start">{{ __('المسؤول') }}</th>
+                        <th class="px-4 py-3 text-start">{{ __('القطاع') }}</th>
+                        <th class="px-4 py-3 text-start">{{ __('الخزن الفرعية') }}</th>
+                        <th class="px-4 py-3 text-center">{{ __('العُهد (مفتوحة / الكل)') }}</th>
+                        <th class="px-4 py-3 text-end">{{ __('المنصرف') }}</th>
+                        <th class="px-4 py-3 text-end">{{ __('المُسوّى') }}</th>
+                        <th class="px-4 py-3 text-end">{{ __('المتبقي') }}</th>
+                        <th class="px-4 py-3 text-end">{{ __('إجراء') }}</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse ($sectorSummary as $sec)
+                        <tr class="hover:bg-slate-50/80">
+                            <td class="px-4 py-3 font-bold text-sky-800">{{ $sec->head_name ?: __('غير محدد') }}</td>
+                            <td class="px-4 py-3 font-medium text-slate-700">{{ $sec->sector }}</td>
+                            <td class="max-w-[220px] truncate px-4 py-3 text-slate-500" title="{{ $sec->sub_sheets_text }}">
+                                {{ $sec->sub_sheets_text ?: '—' }}
+                            </td>
+                            <td class="px-4 py-3 text-center tabular-nums">
+                                <span class="font-bold {{ $sec->open_count > 0 ? 'text-amber-700' : 'text-slate-400' }}">{{ $sec->open_count }}</span>
+                                <span class="text-slate-400">/ {{ $sec->custodies_count }}</span>
+                            </td>
+                            <td class="px-4 py-3 text-end font-semibold text-slate-800 tabular-nums">{{ number_format($sec->total_issued, 2) }}</td>
+                            <td class="px-4 py-3 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format($sec->total_settled, 2) }}</td>
+                            <td class="px-4 py-3 text-end font-bold tabular-nums {{ $sec->remaining_balance > 0 ? 'text-rose-700' : 'text-emerald-700' }}">
+                                {{ number_format($sec->remaining_balance, 2) }}
+                            </td>
+                            <td class="px-4 py-3 text-end">
+                                <div class="inline-flex items-center gap-1.5">
+                                    <a href="{{ route('treasury.custodies.responsible_report', array_filter(['leader' => $sec->head_name, 'sector' => $sec->head_name ? null : $sec->sector_raw])) }}"
+                                       class="btn-brand rounded-md px-2.5 py-1 text-[11px] font-semibold">
+                                        📊 {{ __('تقرير') }}
+                                    </a>
+                                    <a href="{{ route('treasury.custodies.index', array_filter(['tab' => 'all', 'leader' => $sec->head_name, 'sector' => $sec->head_name ? null : $sec->sector_raw])) }}"
+                                       class="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">
+                                        {{ __('عرض العُهد') }}
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="8" class="px-4 py-12 text-center text-xs text-slate-400">
+                                {{ __('لا توجد عُهد مرتبطة بمسؤولين بعد.') }}
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    @elseif ($tab === 'balances')
         {{-- Person & Sub-Sheet Balances Table --}}
         <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table class="w-full whitespace-nowrap text-xs">
@@ -236,6 +367,12 @@
                                 <span class="ms-1.5 rounded px-1.5 py-0.5 text-[10px] font-semibold {{ $row->holder_type === 'sheet' ? 'bg-sky-50 text-sky-700' : 'bg-indigo-50 text-indigo-700' }}">
                                     {{ $row->holder_type === 'sheet' ? __('خزنة فرعية') : __('موظف') }}
                                 </span>
+                                @if ($row->sector || $row->sector_head_name)
+                                    <div class="mt-0.5 text-[10px] font-medium text-sky-700">
+                                        {{ __('عن طريق:') }}
+                                        {{ collect([$row->sector_head_name ? __('المسؤول:') . ' ' . $row->sector_head_name : null, $row->sector])->filter()->implode(' · ') }}
+                                    </div>
+                                @endif
                             </td>
                             <td class="px-4 py-3 text-center tabular-nums">
                                 <span class="font-bold {{ $row->open_count > 0 ? 'text-amber-700' : 'text-slate-400' }}">{{ $row->open_count }}</span>
@@ -328,16 +465,19 @@
                             ];
 
                             $detailPayload = [
-                                'code'         => $c->custody_code,
-                                'holder'       => $c->display_holder_name,
-                                'source_sheet' => $c->sourceSheet?->display_title,
-                                'issued'       => number_format((float) $c->issued_amount, 2),
-                                'expenses'     => number_format((float) $c->settled_expenses_amount, 2),
-                                'returned'     => number_format((float) $c->returned_cash_amount, 2),
-                                'remaining'    => number_format((float) $c->remaining_amount, 2),
-                                'purpose'      => $c->purpose,
-                                'notes'        => $c->notes,
-                                'items'        => $settlementsPayload,
+                                'code'            => $c->custody_code,
+                                'holder'          => $c->display_holder_name,
+                                'source_sheet'    => $c->sourceSheet?->display_title,
+                                'sector'          => $c->sector,
+                                'sector_head'     => $c->display_sector_head_name,
+                                'sector_managers' => $c->sector_managers_text,
+                                'issued'          => number_format((float) $c->issued_amount, 2),
+                                'expenses'        => number_format((float) $c->settled_expenses_amount, 2),
+                                'returned'        => number_format((float) $c->returned_cash_amount, 2),
+                                'remaining'       => number_format((float) $c->remaining_amount, 2),
+                                'purpose'         => $c->purpose,
+                                'notes'           => $c->notes,
+                                'items'           => $settlementsPayload,
                             ];
                         @endphp
                         <tr class="hover:bg-slate-50/80 {{ $c->status === 'settled' ? 'bg-slate-50/30' : '' }}">
@@ -348,6 +488,18 @@
                                         {{ $c->holder_type === 'sheet' ? __('خزنة فرعية') : __('موظف') }}
                                     </span>
                                 </div>
+                                @if ($c->hasSectorRouting())
+                                    <div class="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] font-medium text-sky-700">
+                                        @if ($c->sector)
+                                            <span class="rounded bg-sky-50 px-1.5 py-0.2 text-sky-800">{{ $c->sector }}</span>
+                                        @endif
+                                        @if ($c->display_sector_head_name)
+                                            <a href="{{ route('treasury.custodies.responsible_report', ['leader' => $c->display_sector_head_name]) }}" class="hover:underline">
+                                                {{ __('المسؤول:') }} <strong>{{ $c->display_sector_head_name }}</strong>
+                                            </a>
+                                        @endif
+                                    </div>
+                                @endif
                                 <div class="mt-0.5 text-[11px] text-slate-400 tabular-nums">
                                     <span class="font-mono">{{ $c->custody_code }}</span> · {{ $c->issued_date?->format('Y-m-d') }}
                                 </div>
@@ -436,7 +588,7 @@
                             class="rounded-lg py-2 text-xs font-bold transition">
                         👤 {{ __('عهدة لموظف') }}
                     </button>
-                    <button type="button" @click="issueType = 'sheet'"
+                    <button type="button" @click="issueType = 'sheet'; $nextTick(() => onTargetSheetChange())"
                             :class="issueType === 'sheet' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'"
                             class="rounded-lg py-2 text-xs font-bold transition">
                         🏦 {{ __('عهدة لخزنة فرعية') }}
@@ -464,7 +616,7 @@
                     <template x-if="issueType === 'sheet'">
                         <div>
                             <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('الخزنة الفرعية المستلمة') }} <span class="text-rose-500">*</span></label>
-                            <select name="target_sheet_id" x-model="issueTargetId" required class="dms-select"
+                            <select name="target_sheet_id" x-model="issueTargetId" @change="onTargetSheetChange()" required class="dms-select"
                                     data-quick-add-url="{{ route('treasury.custodies.quick_sheet') }}"
                                     data-quick-add-field="title"
                                     data-quick-add-type-field="sheet_type"
@@ -496,6 +648,47 @@
                             </select>
                         </div>
                     </template>
+                </div>
+
+                <div x-show="issueType === 'sheet'" class="space-y-3 rounded-xl border border-sky-200 bg-sky-50/70 p-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-sky-900">👤 {{ __('المسؤول عن العهدة') }}</span>
+                        <a href="{{ route('treasury.settings.index') }}" class="text-[11px] font-semibold text-sky-700 hover:underline">{{ __('ضبط المسؤولين') }}</a>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <div>
+                            <label class="mb-1 block text-[11px] font-semibold text-slate-700">{{ __('القطاع') }}</label>
+                            <input type="text" name="sector" x-model="issueSector" @change="onSectorChange()" @input="onSectorChange()"
+                                   list="custody-sector-list" maxlength="150"
+                                   placeholder="{{ __('مثلاً: الصيانة') }}" class="dms-input h-9 bg-white text-xs">
+                            <datalist id="custody-sector-list">
+                                @foreach ($sectorOptions ?? [] as $sOpt)
+                                    <option value="{{ $sOpt }}"></option>
+                                @endforeach
+                            </datalist>
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-[11px] font-semibold text-slate-700">{{ __('اختر من المستخدمين') }}</label>
+                            <select name="sector_head_user_id" x-model="issueHeadUserId"
+                                    @change="issueHeadName = $event.target.value ? $event.target.options[$event.target.selectedIndex].text.trim() : ''"
+                                    class="dms-select h-9 bg-white text-xs">
+                                <option value="">{{ __('— يدوي / اختياري —') }}</option>
+                                @foreach ($users as $u)
+                                    <option value="{{ $u->id }}">{{ $u->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-[11px] font-semibold text-slate-700">{{ __('المسؤول (اسم أو منصب)') }}</label>
+                            <input type="text" name="sector_head_name" x-model="issueHeadName" list="custody-responsible-list" maxlength="150"
+                                   placeholder="{{ __('مثلاً: مدير الصيانة') }}" class="dms-input h-9 bg-white text-xs">
+                            <datalist id="custody-responsible-list">
+                                @foreach ($responsibleOptions ?? [] as $rOpt)
+                                    <option value="{{ $rOpt }}"></option>
+                                @endforeach
+                            </datalist>
+                        </div>
+                    </div>
                 </div>
 
                 <div x-show="issueType === 'employee' && !empId" class="grid gap-4 sm:grid-cols-2">
@@ -691,6 +884,25 @@
                 </div>
 
                 <div class="flex-1 space-y-4 overflow-y-auto p-6">
+                    <template x-if="detailCustody.sector || detailCustody.sector_head">
+                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-2.5 text-xs text-sky-900">
+                            <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                                <template x-if="detailCustody.sector_head">
+                                    <span><strong class="text-sky-700">{{ __('المسؤول:') }}</strong> <span x-text="detailCustody.sector_head"></span></span>
+                                </template>
+                                <template x-if="detailCustody.sector">
+                                    <span><strong class="text-sky-700">{{ __('القطاع:') }}</strong> <span x-text="detailCustody.sector"></span></span>
+                                </template>
+                            </div>
+                            <template x-if="detailCustody.sector_head">
+                                <a :href="'{{ route('treasury.custodies.responsible_report') }}?leader=' + encodeURIComponent(detailCustody.sector_head)"
+                                   class="rounded-md border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-bold text-sky-800 hover:bg-sky-100">
+                                    📊 {{ __('تقرير المسؤول') }}
+                                </a>
+                            </template>
+                        </div>
+                    </template>
+
                     <div class="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-center text-xs sm:grid-cols-4">
                         <div>
                             <div class="text-slate-500">{{ __('المنصرف') }}</div>

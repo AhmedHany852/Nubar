@@ -137,6 +137,7 @@ Route::middleware(['auth', 'active', 'treasury'])->prefix('treasury')->name('tre
 
     Route::middleware('perm:treasury.custodies')->prefix('custodies')->name('custodies.')->group(function () {
         Route::get('/', [Treasury\TreasuryCustodyController::class, 'index'])->name('index');
+        Route::get('/responsible-report', [Treasury\TreasuryCustodyController::class, 'responsibleReport'])->name('responsible_report');
         Route::get('/export', [Treasury\TreasuryCustodyController::class, 'export'])->name('export');
         Route::get('/template', [Treasury\TreasuryCustodyController::class, 'template'])->name('template');
         Route::post('/import', [Treasury\TreasuryCustodyController::class, 'import'])->name('import');
@@ -160,6 +161,9 @@ Route::middleware(['auth', 'active', 'perm:treasury.settings'])->prefix('treasur
     Route::post('/options', [Treasury\TreasurySettingsController::class, 'store'])->name('options.store');
     Route::put('/options/{option}', [Treasury\TreasurySettingsController::class, 'update'])->name('options.update');
     Route::delete('/options/{option}', [Treasury\TreasurySettingsController::class, 'destroy'])->name('options.destroy');
+    Route::post('/sector-leaders', [Treasury\TreasurySettingsController::class, 'storeSectorLeader'])->name('sector_leaders.store');
+    Route::put('/sector-leaders/{leader}', [Treasury\TreasurySettingsController::class, 'updateSectorLeader'])->name('sector_leaders.update');
+    Route::delete('/sector-leaders/{leader}', [Treasury\TreasurySettingsController::class, 'destroySectorLeader'])->name('sector_leaders.destroy');
 });
 
 Route::middleware(['auth', 'active', 'hr'])->prefix('hr')->name('hr.')->group(function () {

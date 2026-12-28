@@ -10,6 +10,7 @@ use App\Models\TreasuryCustody;
 use App\Models\TreasuryCustodySettlement;
 use App\Models\TreasuryLine;
 use App\Models\TreasuryOption;
+use App\Models\TreasurySectorLeader;
 use App\Models\TreasurySheet;
 use App\Models\User;
 use App\Services\TreasuryExcelService;
@@ -30,30 +31,70 @@ class TreasuryCustodyController extends Controller
 {
     public function index(Request $request)
     {
-        $sheets = TreasurySheet::with(['custodian', 'parentSheet'])->orderByRaw("CASE WHEN sheet_type = 'main' THEN 0 ELSE 1 END")->orderBy('id')->get();
+        $sheets = TreasurySheet::with(['custodian', 'parentSheet', 'sectorHead'])
+            ->orderByRaw("CASE WHEN sheet_type = 'main' THEN 0 ELSE 1 END")
+            ->orderBy('id')
+            ->get();
         $mainSheets = $sheets->where('sheet_type', '!=', TreasurySheet::TYPE_SUB)->values();
         $subSheets = $sheets->where('sheet_type', TreasurySheet::TYPE_SUB)->values();
         $employees = HrEmployee::with('department')->orderBy('name')->get(['id', 'user_id', 'department_id', 'employee_code', 'name', 'name_en', 'status']);
         $users = User::where('is_active', true)->orderBy('name')->get(['id', 'name', 'email']);
 
+        $sectorLeaders = TreasurySectorLeader::with('headUser')->orderBy('sector_name')->get();
+        $leadersByKey = [];
+        $sectorLeadersMap = [];
+        foreach ($sectorLeaders as $sl) {
+            $key = mb_strtolower(trim($sl->sector_name), 'UTF-8');
+            $leadersByKey[$key] = $sl;
+            $sectorLeadersMap[$key] = [
+                'sector'           => $sl->sector_name,
+                'head_user_id'     => $sl->head_user_id ? (string) $sl->head_user_id : '',
+                'head_name'        => $sl->display_head_name,
+                'manager_user_ids' => array_values(array_map('strval', $sl->manager_user_ids ?? [])),
+                'managers_text'    => $sl->managers_display,
+            ];
+        }
+
+        $subSheetRoutingMap = [];
+        foreach ($sheets as $sh) {
+            $routing = $sh->resolveEffectiveSectorRouting($leadersByKey);
+            $subSheetRoutingMap[(string) $sh->id] = [
+                'sector'           => $routing['sector'],
+                'head_user_id'     => $routing['head_user_id'] ? (string) $routing['head_user_id'] : '',
+                'head_name'        => $routing['head_name'],
+                'manager_user_ids' => array_values(array_map('strval', $routing['manager_user_ids'])),
+                'managers_text'    => $routing['managers_text'],
+            ];
+        }
+
         $statusFilter = (string) $request->query('status', '');
         $holderTypeFilter = (string) $request->query('holder_type', '');
         $sheetFilter = $request->query('source_sheet_id');
+        $sectorFilter = trim((string) $request->query('sector', ''));
+        $leaderFilter = trim((string) $request->query('leader', ''));
         $search = trim((string) $request->query('q', ''));
         $tab = (string) $request->query('tab', 'all');
         if ($tab === 'custodies') {
             $tab = 'all';
         }
-        if (!in_array($tab, ['all', 'open', 'settled', 'balances'], true)) {
+        if (!in_array($tab, ['all', 'open', 'settled', 'balances', 'sectors'], true)) {
             $tab = 'all';
         }
 
         $query = TreasuryCustody::query()
-            ->with(['sourceSheet', 'targetSheet', 'employee.department', 'holderUser', 'settlements.targetSheet', 'settlements.creator'])
+            ->with(['sourceSheet', 'targetSheet', 'employee.department', 'holderUser', 'sectorHead', 'settlements.targetSheet', 'settlements.creator'])
             ->when($holderTypeFilter !== '', fn ($q) => $q->where('holder_type', $holderTypeFilter))
             ->when($sheetFilter, fn ($q) => $q->where(function ($w) use ($sheetFilter) {
                 $w->where('source_sheet_id', $sheetFilter)->orWhere('target_sheet_id', $sheetFilter);
             }))
+            ->when($sectorFilter !== '', fn ($q) => $q->where('sector', $sectorFilter))
+            ->when($leaderFilter !== '', function ($q) use ($leaderFilter) {
+                $term = '%' . addcslashes($leaderFilter, '%_\\') . '%';
+                $q->where(function ($w) use ($term) {
+                    $w->where('sector_head_name', 'like', $term)
+                        ->orWhere('sector_managers', 'like', $term);
+                });
+            })
             ->when($tab === 'open', fn ($q) => $q->where('remaining_amount', '>', 0))
             ->when($tab === 'settled', fn ($q) => $q->where('remaining_amount', '<=', 0))
             ->when($statusFilter === 'active', fn ($q) => $q->where('remaining_amount', '>', 0))
@@ -63,6 +104,9 @@ class TreasuryCustodyController extends Controller
                 $q->where(function ($w) use ($term) {
                     $w->where('custody_code', 'like', $term)
                         ->orWhere('holder_name', 'like', $term)
+                        ->orWhere('sector', 'like', $term)
+                        ->orWhere('sector_head_name', 'like', $term)
+                        ->orWhere('sector_managers', 'like', $term)
                         ->orWhere('purpose', 'like', $term)
                         ->orWhere('notes', 'like', $term);
                 });
@@ -74,7 +118,25 @@ class TreasuryCustodyController extends Controller
             ->paginate(40)
             ->withQueryString();
 
-        $allForStats = TreasuryCustody::with(['sourceSheet', 'targetSheet', 'employee'])->get();
+        $allForStats = TreasuryCustody::with(['sourceSheet', 'targetSheet', 'employee', 'sectorHead'])->get();
+
+        $sectorOptions = TreasuryOption::active()->category('sector')->pluck('label')
+            ->merge($sectorLeaders->pluck('sector_name'))
+            ->merge($sheets->pluck('sector'))
+            ->merge($allForStats->pluck('sector'))
+            ->map(fn ($s) => trim((string) $s))
+            ->filter()
+            ->unique(fn ($s) => mb_strtolower($s, 'UTF-8'))
+            ->values();
+
+        $responsibleOptions = $sectorLeaders->pluck('display_head_name')
+            ->merge($sheets->map(fn ($sh) => $sh->sector_head_name ?: $sh->sectorHead?->name))
+            ->merge($allForStats->map(fn ($c) => $c->display_sector_head_name))
+            ->map(fn ($n) => trim((string) $n))
+            ->filter()
+            ->unique(fn ($n) => mb_strtolower($n, 'UTF-8'))
+            ->sort()
+            ->values();
 
         $toSettlePayload = static fn (TreasuryCustody $c): array => [
             'id'              => $c->id,
@@ -113,6 +175,9 @@ class TreasuryCustodyController extends Controller
                 return (object) [
                     'holder_type'       => $first->holder_type,
                     'holder_name'       => $first->display_holder_name,
+                    'sector'            => $first->sector,
+                    'sector_head_name'  => $first->display_sector_head_name,
+                    'sector_managers'   => $first->sector_managers_text,
                     'custodies_count'   => $group->count(),
                     'open_count'        => $openItems->count(),
                     'settled_count'     => $group->count() - $openItems->count(),
@@ -129,6 +194,43 @@ class TreasuryCustodyController extends Controller
 
         $activeHolders = $allBalances->filter(fn ($row) => $row->remaining_balance > 0)->values();
 
+        $sectorSummary = $allForStats
+            ->filter(fn (TreasuryCustody $c) => $c->routed_through_sector || filled($c->display_sector_head_name) || filled($c->sector))
+            ->groupBy(function (TreasuryCustody $c) {
+                $head = mb_strtolower($c->display_sector_head_name, 'UTF-8');
+                $sector = mb_strtolower(trim((string) $c->sector), 'UTF-8');
+                return $head !== '' ? 'head:' . $head : 'sector:' . $sector;
+            })
+            ->map(function ($group) {
+                /** @var TreasuryCustody $first */
+                $first = $group->first();
+                $sectors = $group->pluck('sector')->map(fn ($s) => trim((string) $s))->filter()->unique()->values()->all();
+                $subNames = $group
+                    ->filter(fn (TreasuryCustody $c) => $c->holder_type === TreasuryCustody::HOLDER_SHEET)
+                    ->map(fn (TreasuryCustody $c) => $c->display_holder_name)
+                    ->unique()
+                    ->values()
+                    ->all();
+                $openCount = $group->where('remaining_amount', '>', 0)->count();
+                $totalSettled = (float) $group->sum('settled_expenses_amount') + (float) $group->sum('returned_cash_amount');
+                $headName = $first->display_sector_head_name;
+
+                return (object) [
+                    'sector'            => !empty($sectors) ? implode('، ', $sectors) : __('غير محدد'),
+                    'sector_raw'        => (string) ($sectors[0] ?? ''),
+                    'head_name'         => $headName,
+                    'sub_sheets_count'  => count($subNames),
+                    'sub_sheets_text'   => implode('، ', $subNames),
+                    'custodies_count'   => $group->count(),
+                    'open_count'        => $openCount,
+                    'total_issued'      => (float) $group->sum('issued_amount'),
+                    'total_settled'     => $totalSettled,
+                    'remaining_balance' => (float) $group->sum('remaining_amount'),
+                ];
+            })
+            ->sortByDesc('remaining_balance')
+            ->values();
+
         $kpis = [
             'active_count'   => $allForStats->where('remaining_amount', '>', 0)->count(),
             'active_total'   => (float) $allForStats->where('remaining_amount', '>', 0)->sum('remaining_amount'),
@@ -142,15 +244,28 @@ class TreasuryCustodyController extends Controller
             'open'     => $kpis['active_count'],
             'settled'  => $kpis['settled_count'],
             'balances' => $allBalances->count(),
+            'sectors'  => $sectorSummary->count(),
         ];
 
         $balancesSummary = $allBalances
-            ->filter(function ($row) use ($holderTypeFilter, $search) {
+            ->filter(function ($row) use ($holderTypeFilter, $sectorFilter, $leaderFilter, $search) {
                 if ($holderTypeFilter !== '' && $row->holder_type !== $holderTypeFilter) {
                     return false;
                 }
-                if ($search !== '' && mb_stripos($row->holder_name, $search, 0, 'UTF-8') === false) {
+                if ($sectorFilter !== '' && (string) ($row->sector ?? '') !== $sectorFilter) {
                     return false;
+                }
+                if ($leaderFilter !== '') {
+                    $hay = ($row->sector_head_name ?? '') . ' ' . ($row->sector_managers ?? '');
+                    if (mb_stripos($hay, $leaderFilter, 0, 'UTF-8') === false) {
+                        return false;
+                    }
+                }
+                if ($search !== '') {
+                    $hay = $row->holder_name . ' ' . ($row->sector ?? '') . ' ' . ($row->sector_head_name ?? '') . ' ' . ($row->sector_managers ?? '');
+                    if (mb_stripos($hay, $search, 0, 'UTF-8') === false) {
+                        return false;
+                    }
                 }
                 return true;
             })
@@ -168,6 +283,12 @@ class TreasuryCustodyController extends Controller
             'subSheets'          => $subSheets,
             'employees'          => $employees,
             'users'              => $users,
+            'sectorLeaders'      => $sectorLeaders,
+            'sectorOptions'      => $sectorOptions,
+            'responsibleOptions' => $responsibleOptions,
+            'sectorLeadersMap'   => $sectorLeadersMap,
+            'subSheetRoutingMap' => $subSheetRoutingMap,
+            'sectorSummary'      => $sectorSummary,
             'custodies'          => $custodies,
             'openCustodyOptions' => $openCustodyOptions,
             'activeHolders'      => $activeHolders,
@@ -178,7 +299,106 @@ class TreasuryCustodyController extends Controller
             'statusFilter'       => $statusFilter,
             'holderTypeFilter'   => $holderTypeFilter,
             'sheetFilter'        => $sheetFilter,
+            'sectorFilter'       => $sectorFilter,
+            'leaderFilter'       => $leaderFilter,
             'search'             => $search,
+        ]);
+    }
+
+    public function responsibleReport(Request $request)
+    {
+        $selectedLeader = trim((string) $request->query('leader', ''));
+        $sectorFilter = trim((string) $request->query('sector', ''));
+        $statusFilter = (string) $request->query('status', 'all');
+        $dateFrom = trim((string) $request->query('from', ''));
+        $dateTo = trim((string) $request->query('to', ''));
+
+        $sectorLeaders = TreasurySectorLeader::with('headUser')->orderBy('sector_name')->get();
+        $sheets = TreasurySheet::with('sectorHead')->orderBy('id')->get();
+        $allCustodies = TreasuryCustody::with('sectorHead')->get(['id', 'sector', 'sector_head_user_id', 'sector_head_name']);
+
+        $responsibleOptions = $sectorLeaders->pluck('display_head_name')
+            ->merge($sheets->map(fn ($sh) => $sh->sector_head_name ?: $sh->sectorHead?->name))
+            ->merge($allCustodies->map(fn ($c) => $c->display_sector_head_name))
+            ->map(fn ($n) => trim((string) $n))
+            ->filter()
+            ->unique(fn ($n) => mb_strtolower($n, 'UTF-8'))
+            ->sort()
+            ->values();
+
+        $sectorOptions = TreasuryOption::active()->category('sector')->pluck('label')
+            ->merge($sectorLeaders->pluck('sector_name'))
+            ->merge($sheets->pluck('sector'))
+            ->merge($allCustodies->pluck('sector'))
+            ->map(fn ($s) => trim((string) $s))
+            ->filter()
+            ->unique(fn ($s) => mb_strtolower($s, 'UTF-8'))
+            ->values();
+
+        $query = TreasuryCustody::query()
+            ->with(['sourceSheet', 'targetSheet', 'employee', 'sectorHead', 'settlements.targetSheet', 'settlements.creator'])
+            ->where(function ($w) {
+                $w->where('routed_through_sector', true)
+                    ->orWhereNotNull('sector_head_name')
+                    ->orWhereNotNull('sector_head_user_id')
+                    ->orWhereNotNull('sector');
+            })
+            ->when($selectedLeader !== '', function ($q) use ($selectedLeader) {
+                $term = '%' . addcslashes($selectedLeader, '%_\\') . '%';
+                $q->where(function ($w) use ($term, $selectedLeader) {
+                    $w->where('sector_head_name', 'like', $term)
+                        ->orWhere('sector_managers', 'like', $term)
+                        ->orWhereHas('sectorHead', fn ($u) => $u->where('name', 'like', $term));
+                });
+            })
+            ->when($sectorFilter !== '', fn ($q) => $q->where('sector', $sectorFilter))
+            ->when($statusFilter === 'open', fn ($q) => $q->where('remaining_amount', '>', 0))
+            ->when($statusFilter === 'settled', fn ($q) => $q->where('remaining_amount', '<=', 0))
+            ->when($dateFrom !== '', fn ($q) => $q->whereDate('issued_date', '>=', $dateFrom))
+            ->when($dateTo !== '', fn ($q) => $q->whereDate('issued_date', '<=', $dateTo))
+            ->orderByRaw('CASE WHEN remaining_amount > 0 THEN 0 ELSE 1 END')
+            ->orderByDesc('issued_date')
+            ->orderByDesc('id');
+
+        $custodies = $query->get();
+
+        $kpis = [
+            'count'          => $custodies->count(),
+            'open_count'     => $custodies->where('remaining_amount', '>', 0)->count(),
+            'settled_count'  => $custodies->where('remaining_amount', '<=', 0)->count(),
+            'total_issued'   => (float) $custodies->sum('issued_amount'),
+            'total_expenses' => (float) $custodies->sum('settled_expenses_amount'),
+            'total_returned' => (float) $custodies->sum('returned_cash_amount'),
+            'total_settled'  => (float) $custodies->sum('settled_expenses_amount') + (float) $custodies->sum('returned_cash_amount'),
+            'total_remaining'=> (float) $custodies->sum('remaining_amount'),
+        ];
+
+        $bySubSheet = $custodies
+            ->groupBy(fn (TreasuryCustody $c) => $c->display_holder_name)
+            ->map(function ($group, $name) {
+                return (object) [
+                    'name'      => $name,
+                    'count'     => $group->count(),
+                    'open'      => $group->where('remaining_amount', '>', 0)->count(),
+                    'issued'    => (float) $group->sum('issued_amount'),
+                    'settled'   => (float) $group->sum('settled_expenses_amount') + (float) $group->sum('returned_cash_amount'),
+                    'remaining' => (float) $group->sum('remaining_amount'),
+                ];
+            })
+            ->sortByDesc('remaining')
+            ->values();
+
+        return view('treasury.custody_responsible_report', [
+            'selectedLeader'     => $selectedLeader,
+            'sectorFilter'       => $sectorFilter,
+            'statusFilter'       => $statusFilter,
+            'dateFrom'           => $dateFrom,
+            'dateTo'             => $dateTo,
+            'responsibleOptions' => $responsibleOptions,
+            'sectorOptions'      => $sectorOptions,
+            'custodies'          => $custodies,
+            'kpis'               => $kpis,
+            'bySubSheet'         => $bySubSheet,
         ]);
     }
 
@@ -187,24 +407,42 @@ class TreasuryCustodyController extends Controller
         $statusFilter = (string) $request->query('status', '');
         $holderTypeFilter = (string) $request->query('holder_type', '');
         $sheetFilter = $request->query('source_sheet_id');
+        $sectorFilter = trim((string) $request->query('sector', ''));
+        $leaderFilter = trim((string) $request->query('leader', ''));
+        $dateFrom = trim((string) $request->query('from', ''));
+        $dateTo = trim((string) $request->query('to', ''));
         $search = trim((string) $request->query('q', ''));
         $tab = (string) $request->query('tab', 'all');
 
         $custodies = TreasuryCustody::query()
-            ->with(['sourceSheet', 'targetSheet', 'employee'])
+            ->with(['sourceSheet', 'targetSheet', 'employee', 'sectorHead'])
             ->when($holderTypeFilter !== '', fn ($q) => $q->where('holder_type', $holderTypeFilter))
             ->when($sheetFilter, fn ($q) => $q->where(function ($w) use ($sheetFilter) {
                 $w->where('source_sheet_id', $sheetFilter)->orWhere('target_sheet_id', $sheetFilter);
             }))
-            ->when($tab === 'open', fn ($q) => $q->where('remaining_amount', '>', 0))
-            ->when($tab === 'settled', fn ($q) => $q->where('remaining_amount', '<=', 0))
+            ->when($sectorFilter !== '', fn ($q) => $q->where('sector', $sectorFilter))
+            ->when($leaderFilter !== '', function ($q) use ($leaderFilter) {
+                $term = '%' . addcslashes($leaderFilter, '%_\\') . '%';
+                $q->where(function ($w) use ($term) {
+                    $w->where('sector_head_name', 'like', $term)
+                        ->orWhere('sector_managers', 'like', $term)
+                        ->orWhereHas('sectorHead', fn ($u) => $u->where('name', 'like', $term));
+                });
+            })
+            ->when($dateFrom !== '', fn ($q) => $q->whereDate('issued_date', '>=', $dateFrom))
+            ->when($dateTo !== '', fn ($q) => $q->whereDate('issued_date', '<=', $dateTo))
+            ->when($tab === 'open' || $statusFilter === 'open', fn ($q) => $q->where('remaining_amount', '>', 0))
+            ->when($tab === 'settled' || $statusFilter === 'settled', fn ($q) => $q->where('remaining_amount', '<=', 0))
             ->when($statusFilter === 'active', fn ($q) => $q->where('remaining_amount', '>', 0))
-            ->when(in_array($statusFilter, [TreasuryCustody::STATUS_OPEN, TreasuryCustody::STATUS_PARTIAL, TreasuryCustody::STATUS_SETTLED], true), fn ($q) => $q->where('status', $statusFilter))
+            ->when(in_array($statusFilter, [TreasuryCustody::STATUS_PARTIAL], true), fn ($q) => $q->where('status', $statusFilter))
             ->when($search !== '', function ($q) use ($search) {
                 $term = '%' . addcslashes($search, '%_\\') . '%';
                 $q->where(function ($w) use ($term) {
                     $w->where('custody_code', 'like', $term)
                         ->orWhere('holder_name', 'like', $term)
+                        ->orWhere('sector', 'like', $term)
+                        ->orWhere('sector_head_name', 'like', $term)
+                        ->orWhere('sector_managers', 'like', $term)
                         ->orWhere('purpose', 'like', $term)
                         ->orWhere('notes', 'like', $term);
                 });
@@ -327,6 +565,9 @@ class TreasuryCustodyController extends Controller
                 'holder_name'     => mb_substr($holderName, 0, 150),
                 'holder_type'     => $holderType,
                 'source_sheet'    => trim((string) ($d['source_sheet'] ?? '')),
+                'sector'          => filled($d['sector'] ?? null) ? mb_substr(trim((string) $d['sector']), 0, 150) : null,
+                'sector_head'     => filled($d['sector_head'] ?? null) ? mb_substr(trim((string) $d['sector_head']), 0, 150) : null,
+                'sector_managers' => TreasurySectorLeader::parseNamesList($d['sector_managers'] ?? null),
                 'issued_date'     => $issuedDate,
                 'due_date'        => $dueDate,
                 'issued_amount'   => $amount,
@@ -435,6 +676,41 @@ class TreasuryCustodyController extends Controller
                 $docNo = $item['document_number'] ?: $code;
                 $amount = $item['issued_amount'];
 
+                $sector = $item['sector'];
+                $headUserId = null;
+                $headName = $item['sector_head'];
+                $managerUserIds = [];
+                $managersList = $item['sector_managers'];
+
+                if ($item['holder_type'] === TreasuryCustody::HOLDER_SHEET && $targetSheet) {
+                    $sheetRouting = $targetSheet->resolveEffectiveSectorRouting();
+                    $sector = $sector ?: ($sheetRouting['sector'] ?: null);
+                    if (!$headName && $sheetRouting['head_name'] !== '') {
+                        $headName = $sheetRouting['head_name'];
+                        $headUserId = $sheetRouting['head_user_id'];
+                    }
+                    if (empty($managersList) && !empty($sheetRouting['managers'])) {
+                        $managersList = $sheetRouting['managers'];
+                        $managerUserIds = $sheetRouting['manager_user_ids'];
+                    }
+                }
+                if ($sector && (!$headName || empty($managersList))) {
+                    $leader = TreasurySectorLeader::findBySector($sector);
+                    if ($leader) {
+                        if (!$headName && $leader->display_head_name !== '') {
+                            $headName = $leader->display_head_name;
+                            $headUserId = $leader->head_user_id;
+                        }
+                        if (empty($managersList) && !empty($leader->managers_list)) {
+                            $managersList = $leader->managers_list;
+                            $managerUserIds = $leader->manager_user_ids ?? [];
+                        }
+                    }
+                }
+
+                $routedThroughSector = $item['holder_type'] === TreasuryCustody::HOLDER_SHEET
+                    && (filled($sector) || filled($headName) || !empty($managersList));
+
                 $custody = TreasuryCustody::create([
                     'custody_code'            => $code,
                     'holder_type'             => $item['holder_type'],
@@ -443,6 +719,12 @@ class TreasuryCustodyController extends Controller
                     'employee_id'             => $employee?->id,
                     'holder_user_id'          => $holderUserId,
                     'holder_name'             => $holderName,
+                    'sector'                  => $sector,
+                    'sector_head_user_id'     => $headUserId,
+                    'sector_head_name'        => $headName,
+                    'sector_manager_user_ids' => $managerUserIds ?: null,
+                    'sector_managers'         => $managersList ?: null,
+                    'routed_through_sector'   => $routedThroughSector,
                     'issued_date'             => $item['issued_date'],
                     'due_date'                => $item['due_date'],
                     'issued_amount'           => $amount,
@@ -456,19 +738,22 @@ class TreasuryCustodyController extends Controller
                 ]);
 
                 $deptName = $employee?->department?->name ?? __('المالية والخزنة');
+                $routingNote = $this->formatRoutingNote($sector, $headName, $managersList);
+                $sourceResp = $routedThroughSector && filled($headName) ? $headName : $actorName;
 
                 $sourceLine = $this->createLedgerLine([
                     'sheet_id'         => $sourceSheet->id,
                     'custody_id'       => $custody->id,
                     'entry_date'       => $item['issued_date'],
+                    'sector'           => $sector,
                     'department'       => $deptName,
-                    'responsible_name' => $actorName,
+                    'responsible_name' => $sourceResp,
                     'executor_name'    => $actorName,
                     'receiver_name'    => $holderName,
                     'document_number'  => $docNo,
                     'incoming_amount'  => 0,
                     'outgoing_amount'  => $amount,
-                    'notes'            => trim(__('صرف عهدة :code إلى :holder', ['code' => $code, 'holder' => $holderName]) . ($custody->purpose ? ' — ' . $custody->purpose : '')),
+                    'notes'            => trim(__('صرف عهدة :code إلى :holder', ['code' => $code, 'holder' => $holderName]) . ($routingNote ? ' — ' . $routingNote : '') . ($custody->purpose ? ' — ' . $custody->purpose : '')),
                     'created_by'       => $userId,
                 ]);
 
@@ -478,14 +763,15 @@ class TreasuryCustodyController extends Controller
                         'sheet_id'         => $targetSheet->id,
                         'custody_id'       => $custody->id,
                         'entry_date'       => $item['issued_date'],
+                        'sector'           => $sector,
                         'department'       => __('المالية والخزنة'),
-                        'responsible_name' => $sourceSheet->title ?: $sourceSheet->display_title,
+                        'responsible_name' => $routedThroughSector && filled($headName) ? $headName : ($sourceSheet->title ?: $sourceSheet->display_title),
                         'executor_name'    => $actorName,
                         'receiver_name'    => $holderName,
                         'document_number'  => $docNo,
                         'incoming_amount'  => $amount,
                         'outgoing_amount'  => 0,
-                        'notes'            => trim(__('استلام عهدة :code من :source', ['code' => $code, 'source' => $sourceSheet->title ?: $sourceSheet->display_title]) . ($custody->purpose ? ' — ' . $custody->purpose : '')),
+                        'notes'            => trim(__('استلام عهدة :code من :source', ['code' => $code, 'source' => $sourceSheet->title ?: $sourceSheet->display_title]) . ($routingNote ? ' — ' . $routingNote : '') . ($custody->purpose ? ' — ' . $custody->purpose : '')),
                         'created_by'       => $userId,
                     ]);
                 }
@@ -558,18 +844,24 @@ class TreasuryCustodyController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'holder_type'     => ['required', Rule::in([TreasuryCustody::HOLDER_EMPLOYEE, TreasuryCustody::HOLDER_SHEET])],
-            'source_sheet_id' => 'required|exists:treasury_sheets,id',
-            'target_sheet_id' => 'nullable|exists:treasury_sheets,id|different:source_sheet_id',
-            'employee_id'     => 'nullable|exists:hr_employees,id',
-            'holder_user_id'  => 'nullable|exists:users,id',
-            'holder_name'     => 'nullable|string|max:150',
-            'issued_date'     => 'required|date',
-            'due_date'        => 'nullable|date|after_or_equal:issued_date',
-            'amount'          => 'required|numeric|min:0.01|max:999999999999.99',
-            'document_number' => 'nullable|string|max:150',
-            'purpose'         => 'nullable|string|max:250',
-            'notes'           => 'nullable|string|max:2000',
+            'holder_type'             => ['required', Rule::in([TreasuryCustody::HOLDER_EMPLOYEE, TreasuryCustody::HOLDER_SHEET])],
+            'source_sheet_id'         => 'required|exists:treasury_sheets,id',
+            'target_sheet_id'         => 'nullable|exists:treasury_sheets,id|different:source_sheet_id',
+            'employee_id'             => 'nullable|exists:hr_employees,id',
+            'holder_user_id'          => 'nullable|exists:users,id',
+            'holder_name'             => 'nullable|string|max:150',
+            'sector'                  => 'nullable|string|max:150',
+            'sector_head_user_id'     => 'nullable|exists:users,id',
+            'sector_head_name'        => 'nullable|string|max:150',
+            'sector_manager_user_ids' => 'nullable|array',
+            'sector_manager_user_ids.*' => 'exists:users,id',
+            'sector_managers_text'    => 'nullable|string|max:1000',
+            'issued_date'             => 'required|date',
+            'due_date'                => 'nullable|date|after_or_equal:issued_date',
+            'amount'                  => 'required|numeric|min:0.01|max:999999999999.99',
+            'document_number'         => 'nullable|string|max:150',
+            'purpose'                 => 'nullable|string|max:250',
+            'notes'                   => 'nullable|string|max:2000',
         ]);
 
         $sourceSheet = TreasurySheet::findOrFail($data['source_sheet_id']);
@@ -583,7 +875,7 @@ class TreasuryCustodyController extends Controller
                     'target_sheet_id' => [__('يجب اختيار الخزنة الفرعية المستلمة للعهدة.')],
                 ]);
             }
-            $targetSheet = TreasurySheet::findOrFail($data['target_sheet_id']);
+            $targetSheet = TreasurySheet::with('sectorHead')->findOrFail($data['target_sheet_id']);
             $holderName = $targetSheet->title ?: $targetSheet->display_title;
             $holderUserId = $targetSheet->custodian_user_id;
         } else {
@@ -626,9 +918,57 @@ class TreasuryCustodyController extends Controller
             }
         }
 
+        // Resolve sector head & managers routing (primarily for sub-treasury custodies)
+        $sector = filled($data['sector'] ?? null) ? trim((string) $data['sector']) : null;
+        $headUserId = !empty($data['sector_head_user_id']) ? (int) $data['sector_head_user_id'] : null;
+        $headName = filled($data['sector_head_name'] ?? null) ? trim((string) $data['sector_head_name']) : null;
+        if ($headUserId && !$headName) {
+            $headName = User::whereKey($headUserId)->value('name');
+        }
+
+        $managerUserIds = [];
+        $managersList = [];
+
+        if ($data['holder_type'] === TreasuryCustody::HOLDER_SHEET && $targetSheet) {
+            $sheetRouting = $targetSheet->resolveEffectiveSectorRouting();
+            if (!$sector && $sheetRouting['sector'] !== '') {
+                $sector = $sheetRouting['sector'];
+            }
+            if (!$headUserId && !$headName && $sheetRouting['head_name'] !== '') {
+                $headUserId = $sheetRouting['head_user_id'];
+                $headName = $sheetRouting['head_name'];
+            }
+        }
+
+        if ($sector && !$headName) {
+            $leader = TreasurySectorLeader::findBySector($sector);
+            if ($leader && $leader->display_head_name !== '') {
+                $headUserId = $leader->head_user_id;
+                $headName = $leader->display_head_name;
+            }
+        }
+
+        $routedThroughSector = ($data['holder_type'] === TreasuryCustody::HOLDER_SHEET && (filled($sector) || filled($headName)))
+            || filled($headName);
+
         $amount = round((float) $data['amount'], 2);
 
-        $custody = DB::transaction(function () use ($request, $data, $sourceSheet, $targetSheet, $employee, $holderUserId, $holderName, $amount) {
+        $custody = DB::transaction(function () use (
+            $request,
+            $data,
+            $sourceSheet,
+            $targetSheet,
+            $employee,
+            $holderUserId,
+            $holderName,
+            $amount,
+            $sector,
+            $headUserId,
+            $headName,
+            $managerUserIds,
+            $managersList,
+            $routedThroughSector
+        ) {
             $code = TreasuryCustody::generateCode();
             $docNo = filled($data['document_number'] ?? null) ? trim((string) $data['document_number']) : $code;
 
@@ -640,6 +980,12 @@ class TreasuryCustodyController extends Controller
                 'employee_id'             => $employee?->id,
                 'holder_user_id'          => $holderUserId,
                 'holder_name'             => $holderName,
+                'sector'                  => $sector,
+                'sector_head_user_id'     => $headUserId,
+                'sector_head_name'        => $headName,
+                'sector_manager_user_ids' => $managerUserIds ?: null,
+                'sector_managers'         => $managersList ?: null,
+                'routed_through_sector'   => $routedThroughSector,
                 'issued_date'             => $data['issued_date'],
                 'due_date'                => $data['due_date'] ?? null,
                 'issued_amount'           => $amount,
@@ -653,19 +999,22 @@ class TreasuryCustodyController extends Controller
             ]);
 
             $deptName = $employee?->department?->name ?? __('المالية والخزنة');
+            $routingNote = $this->formatRoutingNote($sector, $headName, $managersList);
+            $sourceResp = $routedThroughSector && filled($headName) ? $headName : $request->user()->name;
 
             $sourceLine = $this->createLedgerLine([
                 'sheet_id'         => $sourceSheet->id,
                 'custody_id'       => $custody->id,
                 'entry_date'       => $data['issued_date'],
+                'sector'           => $sector,
                 'department'       => $deptName,
-                'responsible_name' => $request->user()->name,
+                'responsible_name' => $sourceResp,
                 'executor_name'    => $request->user()->name,
                 'receiver_name'    => $holderName,
                 'document_number'  => $docNo,
                 'incoming_amount'  => 0,
                 'outgoing_amount'  => $amount,
-                'notes'            => trim(__('صرف عهدة :code إلى :holder', ['code' => $code, 'holder' => $holderName]) . ($custody->purpose ? ' — ' . $custody->purpose : '')),
+                'notes'            => trim(__('صرف عهدة :code إلى :holder', ['code' => $code, 'holder' => $holderName]) . ($routingNote ? ' — ' . $routingNote : '') . ($custody->purpose ? ' — ' . $custody->purpose : '')),
                 'created_by'       => $request->user()->id,
             ]);
 
@@ -675,14 +1024,15 @@ class TreasuryCustodyController extends Controller
                     'sheet_id'         => $targetSheet->id,
                     'custody_id'       => $custody->id,
                     'entry_date'       => $data['issued_date'],
+                    'sector'           => $sector,
                     'department'       => __('المالية والخزنة'),
-                    'responsible_name' => $sourceSheet->title ?: $sourceSheet->display_title,
+                    'responsible_name' => $routedThroughSector && filled($headName) ? $headName : ($sourceSheet->title ?: $sourceSheet->display_title),
                     'executor_name'    => $request->user()->name,
                     'receiver_name'    => $holderName,
                     'document_number'  => $docNo,
                     'incoming_amount'  => $amount,
                     'outgoing_amount'  => 0,
-                    'notes'            => trim(__('استلام عهدة :code من :source', ['code' => $code, 'source' => $sourceSheet->title ?: $sourceSheet->display_title]) . ($custody->purpose ? ' — ' . $custody->purpose : '')),
+                    'notes'            => trim(__('استلام عهدة :code من :source', ['code' => $code, 'source' => $sourceSheet->title ?: $sourceSheet->display_title]) . ($routingNote ? ' — ' . $routingNote : '') . ($custody->purpose ? ' — ' . $custody->purpose : '')),
                     'created_by'       => $request->user()->id,
                 ]);
             }
@@ -696,8 +1046,10 @@ class TreasuryCustodyController extends Controller
         });
 
         ActivityLog::record('treasury_custody_issued', $custody, [
-            'name'   => $custody->custody_code . ' — ' . $custody->holder_name,
-            'amount' => $amount,
+            'name'        => $custody->custody_code . ' — ' . $custody->holder_name,
+            'amount'      => $amount,
+            'sector'      => $sector,
+            'sector_head' => $headName,
         ]);
 
         return back()->with('success', __('تم صرف العهدة :code وتسجيل حركة الخزنة بنجاح', ['code' => $custody->custody_code]));
@@ -979,8 +1331,22 @@ class TreasuryCustodyController extends Controller
         [$clientId, $clientLabel] = $resolveOption('client_party', ['عهد', 'موظف', 'فرع', 'داخلي'], __('عهدة داخلية'));
         [$accountId, $accountLabel] = $resolveOption('account_name', ['عهد', 'تحويل', 'خزنة'], __('عُهد وتسويات'));
         [$payId, $payLabel] = $resolveOption('payment_method', ['نقد', 'كاش', 'خزنة'], __('نقدي'));
-        [$sectorId, $sectorLabel] = $resolveOption('sector', ['إدار', 'مال', 'عام'], __('الإدارة العامة'));
         [$mgmtId, $mgmtLabel] = $resolveOption('management', ['مال', 'خزنة', 'إدار'], __('الإدارة المالية'));
+
+        $sectorPayload = trim((string) ($payload['sector'] ?? ''));
+        if ($sectorPayload !== '') {
+            $sectorLabel = mb_substr($sectorPayload, 0, 150);
+            if (!TreasuryOption::where('category', 'sector')->whereRaw('LOWER(TRIM(label)) = ?', [mb_strtolower($sectorLabel, 'UTF-8')])->exists()) {
+                TreasuryOption::create([
+                    'category'   => 'sector',
+                    'label'      => $sectorLabel,
+                    'sort_order' => 0,
+                    'is_active'  => true,
+                ]);
+            }
+        } else {
+            [, $sectorLabel] = $resolveOption('sector', ['إدار', 'مال', 'عام'], __('الإدارة العامة'));
+        }
 
         $deptLabel = trim((string) ($payload['department'] ?? '')) ?: __('المالية والخزنة');
         if (!TreasuryOption::where('category', 'department')->whereRaw('LOWER(TRIM(label)) = ?', [mb_strtolower($deptLabel, 'UTF-8')])->exists()) {
@@ -1016,5 +1382,18 @@ class TreasuryCustodyController extends Controller
             'notes'                => $payload['notes'] ?? null,
             'created_by'           => $payload['created_by'],
         ]);
+    }
+
+    private function formatRoutingNote(?string $sector, ?string $headName, array $managers = []): string
+    {
+        $parts = [];
+        if (filled($sector)) {
+            $parts[] = __('القطاع') . ': ' . $sector;
+        }
+        if (filled($headName)) {
+            $parts[] = __('المسؤول') . ': ' . $headName;
+        }
+
+        return empty($parts) ? '' : __('عن طريق') . ' (' . implode(' · ', $parts) . ')';
     }
 }

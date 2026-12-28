@@ -6,8 +6,58 @@
     $localCur = $config['local_currency'];
     $goodsLocal = $shipment->goods_amount_local;
     $chargesLocal = $shipment->total_charges_local;
+    $pay = $payment ?? $shipment->paymentSummary();
+    $payBarColor = match ($pay['supplier_status']) {
+        'paid'     => 'bg-emerald-500',
+        'partial'  => 'bg-amber-500',
+        'overpaid' => 'bg-sky-500',
+        default    => 'bg-rose-400',
+    };
 @endphp
-<div x-data="{ editModal: false, treasuryCostId: null }" class="space-y-6">
+<div x-data="{
+        editModal: false,
+        treasuryCostId: null,
+        costType: 'goods_payment',
+        costCurrency: '{{ $shipment->currency }}',
+        costRate: '{{ $shipment->exchange_rate }}',
+        costDesc: '',
+        costAmount: '',
+        syncCost: false,
+        onCostTypeChange() {
+            if (this.costType === 'goods_payment') {
+                this.costCurrency = '{{ $shipment->currency }}';
+                this.costRate = '{{ $shipment->exchange_rate }}';
+                this.syncCost = false;
+            } else {
+                this.costCurrency = '{{ $localCur }}';
+                this.costRate = '1';
+                this.syncCost = true;
+            }
+        },
+        onCurrencyChange() {
+            if (this.costCurrency === '{{ $localCur }}') {
+                this.costRate = '1';
+            } else if (this.costCurrency === '{{ $shipment->currency }}') {
+                this.costRate = '{{ $shipment->exchange_rate }}';
+            }
+        },
+        jumpToSupplierPayment(amount) {
+            this.costType = 'goods_payment';
+            this.costCurrency = '{{ $shipment->currency }}';
+            this.costRate = '{{ $shipment->exchange_rate }}';
+            this.syncCost = false;
+            this.costDesc = '{{ __('دفعة للمورد') }} - {{ $shipment->shipment_code }}';
+            this.costAmount = amount > 0 ? amount : '';
+            const el = document.getElementById('import-cost-form');
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                setTimeout(() => {
+                    const inp = el.querySelector('input[name=amount_fx]');
+                    if (inp) inp.focus();
+                }, 350);
+            }
+        }
+     }" class="space-y-6">
     {{-- Header --}}
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -99,9 +149,117 @@
             <div class="mt-1 text-xl font-bold text-emerald-700 tabular-nums" dir="ltr">{{ number_format($shipment->landed_cost_local, 2) }} <span class="text-xs">{{ $localCur }}</span></div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div class="text-xs text-slate-500">{{ __('المدفوع / المرحل للخزنة') }}</div>
-            <div class="mt-1 text-xl font-bold text-slate-900 tabular-nums" dir="ltr">{{ number_format($paidTotalLocal, 2) }}</div>
-            <div class="text-[11px] text-emerald-700" dir="ltr">{{ __('خزنة') }}: {{ number_format($postedTreasuryLocal, 2) }}</div>
+            <div class="flex items-center justify-between gap-1 text-xs text-slate-500">
+                <span>{{ __('المتبقي للمورد') }}</span>
+                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ \App\Models\ImportShipment::paymentStatusBadgeClass($pay['supplier_status']) }}">
+                    {{ __(\App\Models\ImportShipment::PAYMENT_STATUSES[$pay['supplier_status']] ?? $pay['supplier_status']) }}
+                </span>
+            </div>
+            <div class="mt-1 text-xl font-bold tabular-nums {{ $pay['remaining_supplier_fx'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}" dir="ltr">
+                {{ number_format($pay['remaining_supplier_fx'], 2) }} <span class="text-xs">{{ $pay['currency'] }}</span>
+            </div>
+            <div class="text-[11px] text-slate-500" dir="ltr">{{ __('سُدد') }}: {{ number_format($pay['paid_supplier_fx'], 2) }} ({{ $pay['supplier_pct'] }}%)</div>
+        </div>
+    </div>
+
+    {{-- Payment & Remaining Position Panel --}}
+    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-sm font-bold text-slate-900">💳 {{ __('موقف السداد والمتبقي من الشحنة') }}</h2>
+                <span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold {{ \App\Models\ImportShipment::paymentStatusBadgeClass($pay['supplier_status']) }}">
+                    {{ __(\App\Models\ImportShipment::PAYMENT_STATUSES[$pay['supplier_status']] ?? $pay['supplier_status']) }} · {{ $pay['supplier_pct'] }}%
+                </span>
+                @if ($pay['overpaid_supplier_fx'] > 0)
+                    <span class="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-sky-700" dir="ltr">
+                        +{{ number_format($pay['overpaid_supplier_fx'], 2) }} {{ $pay['currency'] }}
+                    </span>
+                @endif
+            </div>
+            @if (auth()->user()->hasPermission('imports.costs'))
+                <div class="flex flex-wrap items-center gap-2">
+                    @if ($pay['remaining_supplier_fx'] > 0)
+                        <button type="button" @click="jumpToSupplierPayment({{ json_encode($pay['remaining_supplier_fx']) }})"
+                                class="btn-brand inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold">
+                            ➕ {{ __('تسجيل دفعة / سداد للمورد') }}
+                        </button>
+                    @else
+                        <button type="button" @click="jumpToSupplierPayment(0)"
+                                class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                            ➕ {{ __('تسجيل دفعة إضافية') }}
+                        </button>
+                    @endif
+                </div>
+            @endif
+        </div>
+
+        <div class="mt-4 grid gap-4 lg:grid-cols-3">
+            {{-- Supplier / Goods FX --}}
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div class="flex items-center justify-between text-xs font-bold text-slate-800">
+                    <span>🌐 {{ __('سداد قيمة البضاعة للمورد') }}</span>
+                    <span class="font-mono text-[11px] text-slate-500" dir="ltr">{{ $pay['supplier_pct'] }}%</span>
+                </div>
+                <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                    <div class="h-full rounded-full transition-all {{ $payBarColor }}" style="width: {{ $pay['supplier_pct'] }}%"></div>
+                </div>
+                <dl class="mt-3 space-y-1.5 text-xs">
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('إجمالي البضاعة') }}</dt><dd class="font-mono font-semibold" dir="ltr">{{ number_format($pay['goods_fx'], 2) }} {{ $pay['currency'] }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('المسدد للمورد') }} ({{ $pay['supplier_payment_count'] }})</dt><dd class="font-mono font-bold text-emerald-700" dir="ltr">{{ number_format($pay['paid_supplier_fx'], 2) }} {{ $pay['currency'] }}</dd></div>
+                    <div class="flex justify-between border-t border-slate-200 pt-1.5 font-bold">
+                        <dt class="{{ $pay['remaining_supplier_fx'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}">{{ __('المتبقي للمورد') }}</dt>
+                        <dd class="font-mono {{ $pay['remaining_supplier_fx'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}" dir="ltr">{{ number_format($pay['remaining_supplier_fx'], 2) }} {{ $pay['currency'] }}</dd>
+                    </div>
+                </dl>
+                @if ($pay['bank_count'] > 0)
+                    <div class="mt-2.5 rounded-lg border border-indigo-200 bg-indigo-50/60 px-2.5 py-1.5 text-[11px] text-indigo-800">
+                        🏦 {{ __('مستندات البنك المرتبطة') }} ({{ $pay['bank_count'] }}):
+                        <span class="font-mono font-bold" dir="ltr">{{ number_format($pay['bank_covered_fx'], 2) }} {{ $pay['currency'] }}</span>
+                        @if ($pay['bank_settled_fx'] > 0)
+                            · {{ __('مسوى/مظهر') }}: <span class="font-mono font-bold" dir="ltr">{{ number_format($pay['bank_settled_fx'], 2) }}</span>
+                        @endif
+                    </div>
+                @endif
+            </div>
+
+            {{-- Shipping & Customs Charges --}}
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div class="flex items-center justify-between text-xs font-bold text-slate-800">
+                    <span>⚓ {{ __('مصاريف الشحن والجمارك والتخليص') }}</span>
+                    <span class="font-mono text-[11px] text-slate-500" dir="ltr">{{ $pay['charges_pct'] }}%</span>
+                </div>
+                <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                    <div class="h-full rounded-full bg-indigo-500 transition-all" style="width: {{ $pay['charges_pct'] }}%"></div>
+                </div>
+                <dl class="mt-3 space-y-1.5 text-xs">
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('إجمالي المصاريف المقدّرة/المسجلة') }}</dt><dd class="font-mono font-semibold" dir="ltr">{{ number_format($pay['charges_local'], 2) }} {{ $localCur }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('المدفوع فعلياً من المصاريف') }}</dt><dd class="font-mono font-bold text-emerald-700" dir="ltr">{{ number_format($pay['paid_charges_local'], 2) }} {{ $localCur }}</dd></div>
+                    <div class="flex justify-between border-t border-slate-200 pt-1.5 font-bold">
+                        <dt class="{{ $pay['remaining_charges_local'] > 0 ? 'text-amber-700' : 'text-emerald-700' }}">{{ __('المتبقي من المصاريف') }}</dt>
+                        <dd class="font-mono {{ $pay['remaining_charges_local'] > 0 ? 'text-amber-700' : 'text-emerald-700' }}" dir="ltr">{{ number_format($pay['remaining_charges_local'], 2) }} {{ $localCur }}</dd>
+                    </div>
+                </dl>
+            </div>
+
+            {{-- Overall Landed Cost & Treasury --}}
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div class="flex items-center justify-between text-xs font-bold text-slate-800">
+                    <span>💰 {{ __('الملخص المالي الكلي للشحنة') }}</span>
+                    <span class="font-mono text-[11px] text-slate-500" dir="ltr">{{ $pay['overall_pct'] }}%</span>
+                </div>
+                <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                    <div class="h-full rounded-full bg-emerald-500 transition-all" style="width: {{ $pay['overall_pct'] }}%"></div>
+                </div>
+                <dl class="mt-3 space-y-1.5 text-xs">
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('التكلفة الكلية (Landed Cost)') }}</dt><dd class="font-mono font-semibold" dir="ltr">{{ number_format($pay['landed_local'], 2) }} {{ $localCur }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('إجمالي المسدد الفعلي') }}</dt><dd class="font-mono font-bold text-emerald-700" dir="ltr">{{ number_format($pay['paid_total_local'], 2) }} {{ $localCur }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('مُرحّل ليومية الخزنة') }}</dt><dd class="font-mono font-semibold text-indigo-700" dir="ltr">{{ number_format($pay['posted_treasury_local'], 2) }} {{ $localCur }}</dd></div>
+                    <div class="flex justify-between border-t border-slate-200 pt-1.5 font-bold">
+                        <dt class="{{ $pay['remaining_total_local'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}">{{ __('إجمالي المتبقي') }}</dt>
+                        <dd class="font-mono {{ $pay['remaining_total_local'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}" dir="ltr">{{ number_format($pay['remaining_total_local'], 2) }} {{ $localCur }}</dd>
+                    </div>
+                </dl>
+            </div>
         </div>
     </div>
 
@@ -215,36 +373,37 @@
                 <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h2 class="mb-3 text-sm font-bold text-slate-900">💰 {{ __('المدفوعات والمصاريف والترحيل للخزنة') }}</h2>
 
-                    <form method="POST" action="{{ route('imports.shipments.costs.store', $shipment) }}"
+                    <form id="import-cost-form" method="POST" action="{{ route('imports.shipments.costs.store', $shipment) }}"
                           class="mb-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs">
                         @csrf
                         <div class="grid gap-2 sm:grid-cols-5">
-                            <select name="cost_type" class="dms-select h-9">
+                            <select name="cost_type" x-model="costType" @change="onCostTypeChange()" class="dms-select h-9">
                                 @foreach (\App\Models\ImportShipmentCost::COST_TYPES as $ck => $cl)
                                     <option value="{{ $ck }}">{{ __($cl) }}</option>
                                 @endforeach
                             </select>
-                            <input type="text" name="description" required placeholder="{{ __('البيان / اسم الجهة أو المخلص *') }}" class="dms-input h-9 sm:col-span-2">
-                            <input type="number" step="0.01" min="0.01" name="amount_fx" required placeholder="{{ __('المبلغ *') }}" dir="ltr" class="dms-input h-9">
+                            <input type="text" name="description" x-model="costDesc" required placeholder="{{ __('البيان / اسم الجهة أو المخلص *') }}" class="dms-input h-9 sm:col-span-2">
+                            <input type="number" step="0.01" min="0.01" name="amount_fx" x-model="costAmount" required placeholder="{{ __('المبلغ *') }}" dir="ltr" class="dms-input h-9">
                             <input type="date" name="cost_date" value="{{ now()->toDateString() }}" required class="dms-input h-9">
+                        </div>
+                        <div x-show="costType === 'goods_payment'" class="rounded-lg border border-indigo-200 bg-indigo-50/60 px-3 py-1.5 text-[11px] text-indigo-800">
+                            💡 {{ __('سيتم خصم هذا المبلغ من رصيد المورد تلقائياً دون تكرار إضافته على قيمة البضاعة.') }}
+                            <strong class="font-mono" dir="ltr">{{ __('المتبقي حالياً') }}: {{ number_format($pay['remaining_supplier_fx'], 2) }} {{ $pay['currency'] }}</strong>
                         </div>
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div class="flex flex-wrap items-center gap-4">
                                 <div class="flex items-center gap-1.5">
                                     <span class="text-slate-500">{{ __('العملة') }}:</span>
-                                    <select name="currency" class="dms-select h-8 w-24" dir="ltr">
-                                        <option value="{{ $localCur }}" selected>{{ $localCur }}</option>
+                                    <select name="currency" x-model="costCurrency" @change="onCurrencyChange()" class="dms-select h-8 w-24" dir="ltr">
                                         @foreach (\App\Models\ImportShipment::CURRENCIES as $cur)
-                                            @if ($cur !== $localCur)
-                                                <option value="{{ $cur }}">{{ $cur }}</option>
-                                            @endif
+                                            <option value="{{ $cur }}">{{ $cur }}</option>
                                         @endforeach
                                     </select>
                                     <span class="text-slate-500">{{ __('الصرف') }}:</span>
-                                    <input type="number" step="0.0001" min="0.0001" name="exchange_rate" value="1" dir="ltr" class="dms-input h-8 w-24">
+                                    <input type="number" step="0.0001" min="0.0001" name="exchange_rate" x-model="costRate" dir="ltr" class="dms-input h-8 w-24">
                                 </div>
-                                <label class="inline-flex items-center gap-1.5 font-semibold text-slate-700">
-                                    <input type="checkbox" name="sync_to_shipment_cost" value="1" checked>
+                                <label x-show="costType !== 'goods_payment'" class="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                                    <input type="checkbox" name="sync_to_shipment_cost" value="1" x-model="syncCost">
                                     <span>{{ __('إضافة تلقائياً لتكلفة الشحنة') }}</span>
                                 </label>
                                 @if (auth()->user()->canAccessTreasury() && $sheets->isNotEmpty())
@@ -259,17 +418,20 @@
                                     </select>
                                 @endif
                             </div>
-                            <button class="btn-brand h-9 rounded-lg px-4 text-xs font-semibold">➕ {{ __('تسجيل مصروف') }}</button>
+                            <button class="btn-brand h-9 rounded-lg px-4 text-xs font-semibold" x-text="costType === 'goods_payment' ? '➕ {{ __('تسجيل دفعة للمورد') }}' : '➕ {{ __('تسجيل مصروف') }}'"></button>
                         </div>
                     </form>
 
                     <div class="divide-y divide-slate-100 text-xs">
                         @forelse ($shipment->costs as $cost)
+                            @php
+                                $isGoodsPay = $cost->cost_type === 'goods_payment';
+                            @endphp
                             <div class="flex flex-wrap items-center justify-between gap-2 py-3">
                                 <div>
                                     <div class="flex flex-wrap items-center gap-2">
-                                        <span class="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                                            {{ __(\App\Models\ImportShipmentCost::COST_TYPES[$cost->cost_type] ?? $cost->cost_type) }}
+                                        <span class="rounded px-2 py-0.5 text-[10px] font-bold {{ $isGoodsPay ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-700' }}">
+                                            {{ $isGoodsPay ? '💳 ' : '' }}{{ __(\App\Models\ImportShipmentCost::COST_TYPES[$cost->cost_type] ?? $cost->cost_type) }}
                                         </span>
                                         <span class="font-bold text-slate-900">{{ $cost->description }}</span>
                                         @if ($cost->treasury_line_id)
@@ -280,6 +442,9 @@
                                     </div>
                                     <div class="mt-0.5 text-[11px] text-slate-400" dir="ltr">
                                         {{ $cost->cost_date?->format('Y-m-d') }} · {{ number_format($cost->amount_fx, 2) }} {{ $cost->currency }}
+                                        @if ($cost->currency !== $localCur)
+                                            (Rate: {{ number_format($cost->exchange_rate, 4) }})
+                                        @endif
                                     </div>
                                 </div>
 

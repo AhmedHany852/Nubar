@@ -31,6 +31,8 @@ class ImportShipmentController extends Controller
         $mode = $request->query('shipping_mode');
         $supplierId = $request->query('supplier_id');
 
+        $paidFxSql = "COALESCE((SELECT SUM(CASE WHEN UPPER(c.currency) = UPPER(import_shipments.currency) THEN c.amount_fx ELSE c.amount_local / NULLIF(import_shipments.exchange_rate, 0) END) FROM import_shipment_costs c WHERE c.shipment_id = import_shipments.id AND c.cost_type = 'goods_payment'), 0)";
+
         $baseQuery = ImportShipment::query()
             ->when($scope === 'active', fn ($qry) => $qry->whereIn('stage', ImportShipment::ACTIVE_STAGES))
             ->when($scope === 'clearance', fn ($qry) => $qry->whereIn('stage', ['arrived_port', 'customs_clearance']))
@@ -39,6 +41,9 @@ class ImportShipmentController extends Controller
                 ->whereDate('expected_arrival_date', '<', now()->toDateString())
                 ->whereNull('actual_arrival_date'))
             ->when($scope === 'received', fn ($qry) => $qry->where('stage', 'received'))
+            ->when($scope === 'unpaid', fn ($qry) => $qry->where('stage', '!=', 'cancelled')->whereRaw("{$paidFxSql} <= 0.009"))
+            ->when($scope === 'partial', fn ($qry) => $qry->where('stage', '!=', 'cancelled')->whereRaw("{$paidFxSql} > 0.009 AND ({$paidFxSql} + 0.009) < goods_amount_fx"))
+            ->when($scope === 'paid', fn ($qry) => $qry->where('stage', '!=', 'cancelled')->whereRaw("{$paidFxSql} > 0.009 AND ({$paidFxSql} + 0.009) >= goods_amount_fx"))
             ->when($q !== '', function ($qry) use ($q) {
                 $term = '%' . addcslashes($q, '%_\\') . '%';
                 $qry->where(function ($sub) use ($term) {
@@ -56,7 +61,7 @@ class ImportShipmentController extends Controller
             ->when(filled($supplierId), fn ($qry) => $qry->where('supplier_id', $supplierId));
 
         $listQuery = (clone $baseQuery)
-            ->with(['supplier', 'assignee', 'folder'])
+            ->with(['supplier', 'assignee', 'folder', 'costs', 'bankDocuments'])
             ->withCount(['items', 'attachments', 'costs', 'bankDocuments'])
             ->latest('id');
 
@@ -76,6 +81,8 @@ class ImportShipmentController extends Controller
             SUM(CASE WHEN stage IN ('arrived_port', 'customs_clearance') THEN 1 ELSE 0 END) as clearance_count,
             SUM(CASE WHEN stage = 'received' THEN 1 ELSE 0 END) as received_count,
             SUM(CASE WHEN stage NOT IN ('received', 'cancelled') AND expected_arrival_date IS NOT NULL AND expected_arrival_date < ? AND actual_arrival_date IS NULL THEN 1 ELSE 0 END) as delayed_count,
+            SUM(CASE WHEN stage != 'cancelled' AND {$paidFxSql} > 0.009 AND ({$paidFxSql} + 0.009) < goods_amount_fx THEN 1 ELSE 0 END) as partial_count,
+            SUM(CASE WHEN stage != 'cancelled' AND {$paidFxSql} <= 0.009 THEN 1 ELSE 0 END) as unpaid_count,
             COALESCE(SUM(CASE WHEN stage != 'cancelled' THEN landed_cost_local ELSE 0 END), 0) as total_landed_local
         ", [$todayStr])->first();
 
@@ -86,6 +93,8 @@ class ImportShipmentController extends Controller
             'clearance_count'    => (int) ($agg->clearance_count ?? 0),
             'received_count'     => (int) ($agg->received_count ?? 0),
             'delayed_count'      => (int) ($agg->delayed_count ?? 0),
+            'partial_count'      => (int) ($agg->partial_count ?? 0),
+            'unpaid_count'       => (int) ($agg->unpaid_count ?? 0),
             'total_landed_local' => (float) ($agg->total_landed_local ?? 0),
         ];
 
@@ -191,11 +200,12 @@ class ImportShipmentController extends Controller
             : collect();
         $config = Setting::importsConfig();
 
-        $paidTotalLocal = (float) $shipment->costs->sum('amount_local');
-        $postedTreasuryLocal = (float) $shipment->costs->whereNotNull('treasury_line_id')->sum('amount_local');
+        $payment = $shipment->paymentSummary();
+        $paidTotalLocal = $payment['paid_total_local'];
+        $postedTreasuryLocal = $payment['posted_treasury_local'];
 
         return view('imports.show', compact(
-            'shipment', 'suppliers', 'users', 'folders', 'sheets', 'unlinkedBankDocs', 'config', 'paidTotalLocal', 'postedTreasuryLocal'
+            'shipment', 'suppliers', 'users', 'folders', 'sheets', 'unlinkedBankDocs', 'config', 'payment', 'paidTotalLocal', 'postedTreasuryLocal'
         ));
     }
 
@@ -407,6 +417,21 @@ class ImportShipmentController extends Controller
 
         ActivityLog::record('import_cost_saved', null, ['name' => $shipment->shipment_code . ' - ' . $data['description']]);
 
+        if ($data['cost_type'] === 'goods_payment') {
+            $shipment->unsetRelation('costs');
+            $summary = $shipment->paymentSummary();
+            $msg = __('تم تسجيل دفعة للمورد — المدفوع: :paid :cur · المتبقي: :rem :cur', [
+                'paid' => number_format($summary['paid_supplier_fx'], 2),
+                'rem'  => number_format($summary['remaining_supplier_fx'], 2),
+                'cur'  => $summary['currency'],
+            ]);
+            if ($postToTreasury) {
+                $msg .= ' (' . __('تم الترحيل للخزنة') . ')';
+            }
+
+            return back()->with('success', $msg);
+        }
+
         return back()->with('success', $postToTreasury
             ? __('تم تسجيل المصروف وترحيله إلى يومية الخزنة بنجاح')
             : __('تم تسجيل المصروف على الشحنة بنجاح'));
@@ -437,9 +462,12 @@ class ImportShipmentController extends Controller
         abort_unless($request->user()->hasPermission('imports.costs'), 403);
         abort_if($cost->treasury_line_id !== null, 422, __('لا يمكن حذف مصروف مُرحّل للخزنة قبل حذف قيده من الخزنة.'));
 
+        $isGoodsPayment = $cost->cost_type === 'goods_payment';
         $cost->delete();
 
-        return back()->with('success', __('تم حذف سطر المصروف'));
+        return back()->with('success', $isGoodsPayment
+            ? __('تم حذف الدفعة وإعادة احتساب المتبقي للمورد')
+            : __('تم حذف سطر المصروف'));
     }
 
     public function uploadAttachment(Request $request, ImportShipment $shipment)
@@ -516,14 +544,16 @@ class ImportShipmentController extends Controller
                 'Shipment Code', 'Title', 'Supplier', 'Stage', 'Mode', 'Incoterm',
                 'Origin Country', 'Origin Port', 'Destination Port', 'B/L Number',
                 'Container No', 'ACID', 'Customs Declaration', 'Currency', 'Exchange Rate',
-                'Goods FX', 'Freight Local', 'Customs Duty', 'Clearance Fees',
+                'Goods FX', 'Paid Supplier FX', 'Remaining Supplier FX', 'Payment %', 'Payment Status',
+                'Freight Local', 'Customs Duty', 'Clearance Fees',
                 'Inland Transport', 'Landed Cost Local', 'ETD', 'ETA', 'Actual Arrival', 'Assignee',
             ]);
 
-            ImportShipment::with(['supplier', 'assignee'])
+            ImportShipment::with(['supplier', 'assignee', 'costs', 'bankDocuments'])
                 ->orderByDesc('id')
                 ->chunk(500, function ($rows) use ($out) {
                     foreach ($rows as $s) {
+                        $pay = $s->paymentSummary();
                         fputcsv($out, [
                             $s->shipment_code,
                             $s->title,
@@ -541,6 +571,10 @@ class ImportShipmentController extends Controller
                             $s->currency,
                             $s->exchange_rate,
                             $s->goods_amount_fx,
+                            $pay['paid_supplier_fx'],
+                            $pay['remaining_supplier_fx'],
+                            $pay['supplier_pct'] . '%',
+                            __(ImportShipment::PAYMENT_STATUSES[$pay['supplier_status']] ?? $pay['supplier_status']),
                             $s->freight_amount_local,
                             $s->customs_duty_amount,
                             $s->clearance_fees_amount,

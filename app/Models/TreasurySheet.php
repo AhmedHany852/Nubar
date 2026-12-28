@@ -25,6 +25,11 @@ class TreasurySheet extends Model
         'sheet_type',
         'parent_sheet_id',
         'custodian_user_id',
+        'sector',
+        'sector_head_user_id',
+        'sector_head_name',
+        'sector_manager_user_ids',
+        'sector_managers',
         'opening_balance',
         'currency',
         'status',
@@ -58,7 +63,9 @@ class TreasurySheet extends Model
     protected function casts(): array
     {
         return [
-            'opening_balance' => 'decimal:2',
+            'opening_balance'         => 'decimal:2',
+            'sector_manager_user_ids' => 'array',
+            'sector_managers'         => 'array',
         ];
     }
 
@@ -80,6 +87,61 @@ class TreasurySheet extends Model
     public function custodian(): BelongsTo
     {
         return $this->belongsTo(User::class, 'custodian_user_id');
+    }
+
+    public function sectorHead(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sector_head_user_id');
+    }
+
+    public function getSectorManagersListAttribute(): array
+    {
+        $items = is_array($this->sector_managers) ? $this->sector_managers : [];
+
+        return array_values(array_unique(array_filter(array_map(
+            static fn ($item) => trim((string) $item),
+            $items
+        ), static fn ($item) => $item !== '')));
+    }
+
+    /**
+     * Resolves effective sector routing data, preferring sheet-level overrides and falling back to sector defaults.
+     */
+    public function resolveEffectiveSectorRouting(?array $leadersByKey = null): array
+    {
+        $sector = trim((string) ($this->sector ?? ''));
+        $sectorKey = mb_strtolower($sector, 'UTF-8');
+
+        $leader = null;
+        if ($sector !== '') {
+            if ($leadersByKey !== null) {
+                $leader = $leadersByKey[$sectorKey] ?? null;
+            } else {
+                $leader = TreasurySectorLeader::findBySector($sector);
+            }
+        }
+
+        $headUserId = $this->sector_head_user_id ?: $leader?->head_user_id;
+        $headName = trim((string) ($this->sector_head_name ?: $this->sectorHead?->name ?: $leader?->display_head_name ?: ''));
+
+        $sheetManagers = $this->sector_managers_list;
+        $sheetManagerIds = is_array($this->sector_manager_user_ids)
+            ? array_values(array_filter(array_map('intval', $this->sector_manager_user_ids)))
+            : [];
+
+        $managers = $sheetManagers ?: ($leader?->managers_list ?? []);
+        $managerIds = $sheetManagerIds ?: (is_array($leader?->manager_user_ids)
+            ? array_values(array_filter(array_map('intval', $leader->manager_user_ids)))
+            : []);
+
+        return [
+            'sector'           => $sector,
+            'head_user_id'     => $headUserId ? (int) $headUserId : null,
+            'head_name'        => $headName,
+            'manager_user_ids' => $managerIds,
+            'managers'         => $managers,
+            'managers_text'    => implode('، ', $managers),
+        ];
     }
 
     public function issuedCustodies(): HasMany

@@ -46,6 +46,13 @@ class ImportShipment extends Model
 
     public const CURRENCIES = ['USD', 'EUR', 'CNY', 'GBP', 'AED', 'SAR', 'EGP'];
 
+    public const PAYMENT_STATUSES = [
+        'unpaid'   => 'لم يُسدد',
+        'partial'  => 'سداد جزئي',
+        'paid'     => 'مسدد بالكامل',
+        'overpaid' => 'مسدد بزيادة',
+    ];
+
     protected $fillable = [
         'shipment_code', 'title', 'brand_name', 'cargo_category', 'supplier_id', 'folder_id', 'stage', 'shipping_mode', 'incoterm',
         'origin_country', 'origin_port', 'destination_port', 'shipping_line',
@@ -171,6 +178,132 @@ class ImportShipment extends Model
 
         $this->landed_cost_local = round($goodsLocal + $charges, 2);
         $this->save();
+    }
+
+    public function paymentSummary(): array
+    {
+        $costs = $this->relationLoaded('costs') ? $this->costs : $this->costs()->get();
+        $bankDocs = $this->relationLoaded('bankDocuments') ? $this->bankDocuments : $this->bankDocuments()->get();
+
+        $shipCurrency = strtoupper((string) ($this->currency ?: 'USD'));
+        $shipRate = max(0.0001, (float) $this->exchange_rate);
+        $goodsFx = round((float) $this->goods_amount_fx, 2);
+        $goodsLocal = $this->goods_amount_local;
+        $chargesLocal = $this->total_charges_local;
+        $landedLocal = round((float) $this->landed_cost_local, 2);
+
+        $paidSupplierFx = 0.0;
+        $paidSupplierLocal = 0.0;
+        $paidChargesLocal = 0.0;
+        $postedTreasuryLocal = 0.0;
+        $supplierPaymentCount = 0;
+
+        foreach ($costs as $c) {
+            $amtLocal = (float) $c->amount_local;
+            if ($c->treasury_line_id !== null) {
+                $postedTreasuryLocal += $amtLocal;
+            }
+            if ($c->cost_type === 'goods_payment') {
+                $supplierPaymentCount++;
+                $paidSupplierLocal += $amtLocal;
+                if (strtoupper((string) $c->currency) === $shipCurrency) {
+                    $paidSupplierFx += (float) $c->amount_fx;
+                } else {
+                    $paidSupplierFx += $amtLocal / $shipRate;
+                }
+            } else {
+                $paidChargesLocal += $amtLocal;
+            }
+        }
+
+        $paidSupplierFx = round($paidSupplierFx, 2);
+        $paidSupplierLocal = round($paidSupplierLocal, 2);
+        $paidChargesLocal = round($paidChargesLocal, 2);
+        $postedTreasuryLocal = round($postedTreasuryLocal, 2);
+        $paidTotalLocal = round($paidSupplierLocal + $paidChargesLocal, 2);
+
+        $remainingSupplierFx = round(max(0.0, $goodsFx - $paidSupplierFx), 2);
+        $remainingSupplierLocal = $goodsFx > 0 ? round($remainingSupplierFx * $shipRate, 2) : 0.0;
+        $overpaidSupplierFx = round(max(0.0, $paidSupplierFx - $goodsFx), 2);
+        $remainingChargesLocal = round(max(0.0, $chargesLocal - $paidChargesLocal), 2);
+        $remainingTotalLocal = round($remainingSupplierLocal + $remainingChargesLocal, 2);
+
+        if ($paidSupplierFx <= 0.009) {
+            $supplierStatus = 'unpaid';
+        } elseif ($goodsFx <= 0) {
+            $supplierStatus = 'paid';
+        } elseif ($paidSupplierFx + 0.009 < $goodsFx) {
+            $supplierStatus = 'partial';
+        } elseif ($paidSupplierFx - $goodsFx > 0.01) {
+            $supplierStatus = 'overpaid';
+        } else {
+            $supplierStatus = 'paid';
+        }
+
+        $supplierPct = $goodsFx > 0
+            ? min(100.0, round(($paidSupplierFx / $goodsFx) * 100, 1))
+            : ($paidSupplierFx > 0 ? 100.0 : 0.0);
+
+        $chargesPct = $chargesLocal > 0
+            ? min(100.0, round(($paidChargesLocal / $chargesLocal) * 100, 1))
+            : ($paidChargesLocal > 0 ? 100.0 : 0.0);
+
+        $overallPct = $landedLocal > 0
+            ? min(100.0, round(($paidTotalLocal / $landedLocal) * 100, 1))
+            : ($paidTotalLocal > 0 ? 100.0 : 0.0);
+
+        $bankCoveredFx = 0.0;
+        $bankSettledFx = 0.0;
+        $bankCount = 0;
+        foreach ($bankDocs as $doc) {
+            if ($doc->status === 'cancelled') {
+                continue;
+            }
+            $bankCount++;
+            $docFx = strtoupper((string) $doc->currency) === $shipCurrency
+                ? (float) $doc->amount_fx
+                : ((float) $doc->amount_local / $shipRate);
+            $bankCoveredFx += $docFx;
+            if (in_array($doc->status, ['endorsed', 'settled'], true)) {
+                $bankSettledFx += $docFx;
+            }
+        }
+
+        return [
+            'currency'                 => $shipCurrency,
+            'goods_fx'                 => $goodsFx,
+            'goods_local'              => $goodsLocal,
+            'paid_supplier_fx'         => $paidSupplierFx,
+            'paid_supplier_local'      => $paidSupplierLocal,
+            'remaining_supplier_fx'    => $remainingSupplierFx,
+            'remaining_supplier_local' => $remainingSupplierLocal,
+            'overpaid_supplier_fx'     => $overpaidSupplierFx,
+            'supplier_payment_count'   => $supplierPaymentCount,
+            'supplier_status'          => $supplierStatus,
+            'supplier_pct'             => $supplierPct,
+            'charges_local'            => $chargesLocal,
+            'paid_charges_local'       => $paidChargesLocal,
+            'remaining_charges_local'  => $remainingChargesLocal,
+            'charges_pct'              => $chargesPct,
+            'landed_local'             => $landedLocal,
+            'paid_total_local'         => $paidTotalLocal,
+            'remaining_total_local'    => $remainingTotalLocal,
+            'overall_pct'              => $overallPct,
+            'posted_treasury_local'    => $postedTreasuryLocal,
+            'bank_count'               => $bankCount,
+            'bank_covered_fx'          => round($bankCoveredFx, 2),
+            'bank_settled_fx'          => round($bankSettledFx, 2),
+        ];
+    }
+
+    public static function paymentStatusBadgeClass(string $status): string
+    {
+        return match ($status) {
+            'paid'     => 'bg-emerald-50 text-emerald-700',
+            'partial'  => 'bg-amber-50 text-amber-800',
+            'overpaid' => 'bg-sky-50 text-sky-700',
+            default    => 'bg-rose-50 text-rose-700',
+        };
     }
 
     public static function stageBadgeClass(string $stage): string
