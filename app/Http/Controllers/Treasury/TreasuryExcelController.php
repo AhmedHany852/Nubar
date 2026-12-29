@@ -117,11 +117,16 @@ class TreasuryExcelController extends Controller
 
         $prepared = [];
         $errors = [];
+        $skippedCount = 0;
         $openingBalanceDetected = null;
 
         foreach ($rows as $row) {
             try {
                 $item = $validator->validateImportedRow($row['data'], $lookup, $row['row_number'], $presentColumns);
+                if (!empty($item['_skip'])) {
+                    $skippedCount++;
+                    continue;
+                }
                 if (!empty($item['_is_opening_balance'])) {
                     $openingBalanceDetected = (float) ($item['opening_balance'] ?? 0);
                     continue;
@@ -199,6 +204,9 @@ class TreasuryExcelController extends Controller
         }
         if ($newUsersCount > 0) {
             $msg .= ' ' . __('وتم تسجيل :users مستخدم جديد.', ['users' => $newUsersCount]);
+        }
+        if ($skippedCount > 0) {
+            $msg .= ' ' . __('وتم تجاهل :skipped صف بدون تاريخ أو حركة (صفوف فارغة أو إجماليات).', ['skipped' => $skippedCount]);
         }
 
         return back()->with('success', $msg);

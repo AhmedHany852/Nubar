@@ -2690,5 +2690,6 @@
     "وتم تحديث الرصيد الافتتاحي إلى :val.": "Opening balance was updated to :val.",
     "يمكنك تركهما فارغين في سطور الوارد/العُهد، أو تعبئة أحدهما، أو تقسيم السطر بينهما.": "Leave blank for incoming/custody rows, fill one, or split the line across both.",
     "يُملأ تلقائياً أو أدخل يدوياً للتقسيم": "Auto-filled or enter manually to split",
-    "يومية": "Ledger"
+    "يومية": "Ledger",
+    "وتم تجاهل :skipped صف بدون تاريخ أو حركة (صفوف فارغة أو إجماليات).": "Skipped :skipped empty or summary rows without a date or movement."
 }

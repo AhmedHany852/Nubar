@@ -221,8 +221,20 @@ class TreasuryFieldValidator
             ];
         }
 
-        $dateRaw = trim($this->normalizeDigits((string) ($row['entry_date'] ?? '')));
-        if ($dateRaw === '') {
+        $dateRaw = $this->normalizeDigits((string) ($row['entry_date'] ?? ''));
+        $dateRaw = trim(preg_replace('/[\x{00A0}\s]+/u', ' ', $dateRaw) ?? $dateRaw);
+        if ($dateRaw === '' || preg_match('/^[-–—−ـ]+$/u', $dateRaw) === 1) {
+            // Skip trailing/empty/dragged-formula/summary rows with no date and no financial movement
+            if ((float) $incRaw == 0.0 && (float) $outRaw == 0.0) {
+                return ['_skip' => true];
+            }
+            if (
+                str_contains($joinedCheck, 'اجمالي')
+                || str_contains($joinedCheck, 'المجموع')
+                || str_contains($joinedCheck, 'total')
+            ) {
+                return ['_skip' => true];
+            }
             throw new \InvalidArgumentException(__('الصف :row: حقل التاريخ مطلوب.', ['row' => $rowNumber]));
         }
 
