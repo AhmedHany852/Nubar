@@ -97,7 +97,7 @@
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('القيمة التقديرية المفتوحة') }}</div>
-            <div class="mt-1.5 text-xl font-bold text-slate-900 tabular-nums">{{ number_format($summary['est_value'], 0) }}</div>
+            <div class="mt-1.5 text-xl font-bold text-slate-900 tabular-nums">{{ number_format($summary['est_value'], 0, '.', '') }}</div>
         </div>
     </div>
 
@@ -210,7 +210,7 @@
                                 </div>
                             </td>
                             <td class="px-4 py-3 font-bold tabular-nums text-slate-900">
-                                {{ number_format($lead->estimated_value, 2) }} <span class="text-[10px] font-normal text-slate-400">{{ $lead->currency }}</span>
+                                {{ number_format($lead->estimated_value, 2, '.', '') }} <span class="text-[10px] font-normal text-slate-400">{{ $lead->currency }}</span>
                             </td>
                             <td class="px-4 py-3">
                                 <span class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold {{ $statusBadge }}">

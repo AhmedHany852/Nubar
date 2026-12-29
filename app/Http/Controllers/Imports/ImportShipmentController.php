@@ -421,8 +421,8 @@ class ImportShipmentController extends Controller
             $shipment->unsetRelation('costs');
             $summary = $shipment->paymentSummary();
             $msg = __('تم تسجيل دفعة للمورد — المدفوع: :paid :cur · المتبقي: :rem :cur', [
-                'paid' => number_format($summary['paid_supplier_fx'], 2),
-                'rem'  => number_format($summary['remaining_supplier_fx'], 2),
+                'paid' => number_format($summary['paid_supplier_fx'], 2, '.', ''),
+                'rem'  => number_format($summary['remaining_supplier_fx'], 2, '.', ''),
                 'cur'  => $summary['currency'],
             ]);
             if ($postToTreasury) {

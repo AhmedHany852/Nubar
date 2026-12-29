@@ -196,7 +196,7 @@
                             <p class="mt-2 whitespace-pre-line text-slate-700">{{ $fu->note }}</p>
                             @if ($fu->next_followup_at)
                                 <div class="mt-1.5 text-[11px] text-amber-700" dir="ltr">
-                                    🔔 {{ __('متابعة قادمة') }}: {{ $fu->next_followup_at->format('Y-m-d H:i') }}
+                                    🔔 {{ __('متابعة قادمة') }}: {{ $fu->next_followup_at->format('Y/m/d H:i') }}
                                 </div>
                             @endif
                         </div>
@@ -215,10 +215,10 @@
                 <div class="flex justify-between"><span class="text-slate-500">{{ __('التصنيف') }}:</span><span class="font-semibold">{{ __(\App\Models\WorkTask::CATEGORIES[$task->category] ?? $task->category) }}</span></div>
                 <div class="flex justify-between"><span class="text-slate-500">{{ __('المسؤول') }}:</span><span class="font-semibold">{{ $task->assignee?->name ?? '—' }}</span></div>
                 <div class="flex justify-between"><span class="text-slate-500">{{ __('أنشئت بواسطة') }}:</span><span class="font-semibold">{{ $task->creator?->name ?? '—' }}</span></div>
-                <div class="flex justify-between"><span class="text-slate-500">{{ __('تاريخ البدء') }}:</span><span dir="ltr" class="tabular-nums">{{ $task->start_date?->format('Y-m-d') ?? '—' }}</span></div>
-                <div class="flex justify-between"><span class="text-slate-500">{{ __('الاستحقاق') }}:</span><span dir="ltr" class="tabular-nums font-semibold {{ $task->is_overdue ? 'text-rose-700' : '' }}">{{ $task->due_date?->format('Y-m-d H:i') ?? '—' }}</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">{{ __('تاريخ البدء') }}:</span><span dir="ltr" class="tabular-nums">{{ $task->start_date?->format('Y/m/d') ?? '—' }}</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">{{ __('الاستحقاق') }}:</span><span dir="ltr" class="tabular-nums font-semibold {{ $task->is_overdue ? 'text-rose-700' : '' }}">{{ $task->due_date?->format('Y/m/d H:i') ?? '—' }}</span></div>
                 <div class="flex justify-between"><span class="text-slate-500">{{ __('آخر متابعة') }}:</span><span>{{ $task->last_followup_at?->diffForHumans() ?? '—' }}</span></div>
-                <div class="flex justify-between"><span class="text-slate-500">{{ __('المتابعة القادمة') }}:</span><span dir="ltr" class="tabular-nums">{{ $task->next_followup_at?->format('Y-m-d H:i') ?? '—' }}</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">{{ __('المتابعة القادمة') }}:</span><span dir="ltr" class="tabular-nums">{{ $task->next_followup_at?->format('Y/m/d H:i') ?? '—' }}</span></div>
                 <div class="flex justify-between"><span class="text-slate-500">{{ __('الساعات (فعلي / مقدر)') }}:</span><span dir="ltr" class="font-bold tabular-nums">{{ $task->actual_hours }}h / {{ $task->estimated_hours }}h</span></div>
                 <div class="flex justify-between"><span class="text-slate-500">{{ __('التكرار') }}:</span><span class="font-semibold">{{ __(\App\Models\WorkTask::RECURRENCES[$task->recurrence] ?? $task->recurrence) }}</span></div>
 

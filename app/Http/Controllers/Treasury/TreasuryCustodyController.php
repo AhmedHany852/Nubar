@@ -190,10 +190,10 @@ class TreasuryCustodyController extends Controller
             'holder_type'     => $c->holder_type,
             'source_sheet_id' => $c->source_sheet_id,
             'source_sheet'    => $c->sourceSheet?->display_title,
-            'issued'          => number_format((float) $c->issued_amount, 2),
-            'settled'         => number_format((float) $c->settled_expenses_amount + (float) $c->returned_cash_amount, 2),
+            'issued'          => number_format((float) $c->issued_amount, 2, '.', ''),
+            'settled'         => number_format((float) $c->settled_expenses_amount + (float) $c->returned_cash_amount, 2, '.', ''),
             'remaining'       => round((float) $c->remaining_amount, 2),
-            'remaining_fmt'   => number_format((float) $c->remaining_amount, 2),
+            'remaining_fmt'   => number_format((float) $c->remaining_amount, 2, '.', ''),
             'action'          => route('treasury.custodies.settle', $c),
         ];
 
@@ -1391,8 +1391,8 @@ class TreasuryCustodyController extends Controller
         if ($amount > $remaining + 0.009) {
             throw ValidationException::withMessages([
                 'amount' => [__('مبلغ التسوية (:amount) أكبر من الرصيد المتبقي على العهدة (:remaining).', [
-                    'amount'    => number_format($amount, 2),
-                    'remaining' => number_format($remaining, 2),
+                    'amount'    => number_format($amount, 2, '.', ''),
+                    'remaining' => number_format($remaining, 2, '.', ''),
                 ])],
             ]);
         }
@@ -1487,8 +1487,8 @@ class TreasuryCustodyController extends Controller
         return back()->with('success', $custody->remaining_amount <= 0
             ? __('تمت تسوية العهدة :code بالكامل', ['code' => $custody->custody_code])
             : __('تم تسجيل تسوية بمبلغ :amount — المتبقي على العهدة :remaining', [
-                'amount'    => number_format($amount, 2),
-                'remaining' => number_format((float) $custody->remaining_amount, 2),
+                'amount'    => number_format($amount, 2, '.', ''),
+                'remaining' => number_format((float) $custody->remaining_amount, 2, '.', ''),
             ]));
     }
 

@@ -518,7 +518,7 @@ class HrLeaveAdvanceController extends Controller
                 null,
                 __(
                     'مجموع مبالغ الأقساط يجب أن يساوي إجمالي المبلغ المخصوم من الموظف (:total)',
-                    ['total' => number_format($targetTotal, 2)]
+                    ['total' => number_format($targetTotal, 2, '.', '')]
                 ),
             ];
         }

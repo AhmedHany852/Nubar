@@ -20,7 +20,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span class="font-bold text-slate-900">🎯 {{ __('تحقيق مستهدف المبيعات الشهري') }}</span>
             <span class="font-bold tabular-nums text-brand">
-                {{ number_format($kpis['won_this_month'], 0) }} / {{ number_format($kpis['monthly_target'], 0) }} {{ $kpis['currency'] }}
+                {{ number_format($kpis['won_this_month'], 0, '.', '') }} / {{ number_format($kpis['monthly_target'], 0, '.', '') }} {{ $kpis['currency'] }}
                 ({{ $kpis['target_achievement'] }}%)
             </span>
         </div>
@@ -33,15 +33,15 @@
     <div class="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('الفرص المفتوحة') }}</div>
-            <div class="mt-1.5 text-xl font-bold text-slate-900 tabular-nums">{{ number_format($kpis['open_pipeline'], 0) }}</div>
+            <div class="mt-1.5 text-xl font-bold text-slate-900 tabular-nums">{{ number_format($kpis['open_pipeline'], 0, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('التوقع الموزون') }}</div>
-            <div class="mt-1.5 text-xl font-bold text-indigo-700 tabular-nums">{{ number_format($kpis['weighted_pipeline'], 0) }}</div>
+            <div class="mt-1.5 text-xl font-bold text-indigo-700 tabular-nums">{{ number_format($kpis['weighted_pipeline'], 0, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('إجمالي الصفقات الفائزة') }}</div>
-            <div class="mt-1.5 text-xl font-bold text-emerald-700 tabular-nums">{{ number_format($kpis['won_revenue'], 0) }}</div>
+            <div class="mt-1.5 text-xl font-bold text-emerald-700 tabular-nums">{{ number_format($kpis['won_revenue'], 0, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('معدل الفوز (Win Rate)') }}</div>
@@ -87,8 +87,8 @@
                             <span class="ms-2 text-[11px] text-slate-400">{{ $rep['won_count'] }} {{ __('فائزة') }} · {{ $rep['activities'] }} {{ __('متابعة') }}</span>
                         </div>
                         <div class="text-end tabular-nums">
-                            <div class="font-bold text-emerald-700">{{ number_format($rep['won_amount'], 0) }}</div>
-                            <div class="text-[10px] text-slate-400">{{ __('مفتوح') }}: {{ number_format($rep['pipeline'], 0) }}</div>
+                            <div class="font-bold text-emerald-700">{{ number_format($rep['won_amount'], 0, '.', '') }}</div>
+                            <div class="text-[10px] text-slate-400">{{ __('مفتوح') }}: {{ number_format($rep['pipeline'], 0, '.', '') }}</div>
                         </div>
                     </div>
                 @empty

@@ -64,7 +64,7 @@
                 <span class="rounded bg-white px-1.5 py-0.5 text-[11px] font-bold tabular-nums">{{ $kpis['pending_count'] }}</span>
             </div>
             <div class="mt-1.5 text-lg font-bold {{ $kpis['pending_count'] > 0 ? 'text-amber-900' : 'text-slate-900' }} tabular-nums">
-                {{ number_format($kpis['pending_total'], 2) }}
+                {{ number_format($kpis['pending_total'], 2, '.', '') }}
             </div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
@@ -73,15 +73,15 @@
         </div>
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
             <div class="text-xs font-medium text-slate-500">{{ __('إجمالي العُهد المقبولة') }}</div>
-            <div class="mt-1.5 text-lg font-bold text-sky-700 tabular-nums">{{ number_format($kpis['accepted_total'], 2) }}</div>
+            <div class="mt-1.5 text-lg font-bold text-sky-700 tabular-nums">{{ number_format($kpis['accepted_total'], 2, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
             <div class="text-xs font-medium text-slate-500">{{ __('إجمالي المسوّى والمردود') }}</div>
-            <div class="mt-1.5 text-lg font-bold text-emerald-700 tabular-nums">{{ number_format($kpis['settled_total'], 2) }}</div>
+            <div class="mt-1.5 text-lg font-bold text-emerald-700 tabular-nums">{{ number_format($kpis['settled_total'], 2, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
             <div class="text-xs font-medium text-slate-500">{{ __('المتبقي في ذمتي الآن') }}</div>
-            <div class="mt-1.5 text-lg font-bold text-rose-700 tabular-nums">{{ number_format($kpis['remaining_total'], 2) }}</div>
+            <div class="mt-1.5 text-lg font-bold text-rose-700 tabular-nums">{{ number_format($kpis['remaining_total'], 2, '.', '') }}</div>
         </div>
     </div>
 
@@ -107,7 +107,7 @@
                         </div>
                         <div class="mt-2 flex items-center justify-between border-t border-slate-200/70 pt-2 text-xs">
                             <span class="text-slate-500">{{ __('رصيد العُهد المفتوحة') }}</span>
-                            <span class="font-bold text-rose-700 tabular-nums">{{ number_format($sh->my_open_balance, 2) }} {{ $sh->currency }}</span>
+                            <span class="font-bold text-rose-700 tabular-nums">{{ number_format($sh->my_open_balance, 2, '.', '') }} {{ $sh->currency }}</span>
                         </div>
                     </div>
                 @endforeach
@@ -136,8 +136,8 @@
                             'code'         => $pc->custody_code,
                             'holder'       => $pc->display_holder_name,
                             'source_sheet' => $pc->sourceSheet?->display_title,
-                            'issued_date'  => $pc->issued_date?->format('Y-m-d'),
-                            'amount_fmt'   => number_format((float) $pc->issued_amount, 2),
+                            'issued_date'  => $pc->issued_date?->format('Y/m/d'),
+                            'amount_fmt'   => number_format((float) $pc->issued_amount, 2, '.', ''),
                             'currency'     => $pc->sourceSheet?->currency ?? 'EGP',
                             'purpose'      => $pc->purpose,
                             'sector'       => $pc->sector,
@@ -160,12 +160,12 @@
                                     <div class="mt-1.5 text-sm font-bold text-slate-900">{{ $pc->display_holder_name }}</div>
                                     <div class="mt-0.5 text-xs text-slate-500">
                                         {{ __('من:') }} <strong class="text-slate-700">{{ $pc->sourceSheet?->display_title }}</strong>
-                                        · {{ $pc->issued_date?->format('Y-m-d') }}
+                                        · {{ $pc->issued_date?->format('Y/m/d') }}
                                     </div>
                                 </div>
                                 <div class="text-end shrink-0">
                                     <div class="text-[11px] text-slate-400">{{ __('المبلغ') }}</div>
-                                    <div class="text-lg font-extrabold text-amber-700 tabular-nums">{{ number_format((float) $pc->issued_amount, 2) }}</div>
+                                    <div class="text-lg font-extrabold text-amber-700 tabular-nums">{{ number_format((float) $pc->issued_amount, 2, '.', '') }}</div>
                                     <div class="text-[10px] font-semibold text-slate-400">{{ $pc->sourceSheet?->currency ?? 'EGP' }}</div>
                                 </div>
                             </div>
@@ -254,8 +254,8 @@
                                 'code'         => $c->custody_code,
                                 'holder'       => $c->display_holder_name,
                                 'source_sheet' => $c->sourceSheet?->display_title,
-                                'issued_date'  => $c->issued_date?->format('Y-m-d'),
-                                'amount_fmt'   => number_format((float) $c->issued_amount, 2),
+                                'issued_date'  => $c->issued_date?->format('Y/m/d'),
+                                'amount_fmt'   => number_format((float) $c->issued_amount, 2, '.', ''),
                                 'currency'     => $c->sourceSheet?->currency ?? 'EGP',
                                 'purpose'      => $c->purpose,
                                 'sector'       => $c->sector,
@@ -270,22 +270,22 @@
                                 'source_sheet'     => $c->sourceSheet?->display_title,
                                 'sector'           => $c->sector,
                                 'sector_head'      => $c->display_sector_head_name,
-                                'issued_date'      => $c->issued_date?->format('Y-m-d'),
+                                'issued_date'      => $c->issued_date?->format('Y/m/d'),
                                 'purpose'          => $c->purpose,
                                 'notes'            => $c->notes,
-                                'issued'           => number_format((float) $c->issued_amount, 2),
-                                'settled'          => number_format($settledSum, 2),
-                                'remaining'        => number_format((float) $c->remaining_amount, 2),
+                                'issued'           => number_format((float) $c->issued_amount, 2, '.', ''),
+                                'settled'          => number_format($settledSum, 2, '.', ''),
+                                'remaining'        => number_format((float) $c->remaining_amount, 2, '.', ''),
                                 'acceptance'       => $c->acceptance_status ?? 'accepted',
                                 'accepted_by'      => $c->acceptedBy?->name,
-                                'accepted_at'      => $c->accepted_at?->format('Y-m-d H:i'),
+                                'accepted_at'      => $c->accepted_at?->format('Y/m/d H:i'),
                                 'rejected_by'      => $c->rejectedBy?->name,
-                                'rejected_at'      => $c->rejected_at?->format('Y-m-d H:i'),
+                                'rejected_at'      => $c->rejected_at?->format('Y/m/d H:i'),
                                 'rejection_reason' => $c->rejection_reason,
                                 'settlements'      => $c->settlements->map(fn ($s) => [
-                                    'date' => $s->settlement_date?->format('Y-m-d'),
+                                    'date' => $s->settlement_date?->format('Y/m/d'),
                                     'type' => $s->settlement_type === 'cash_return' ? __('رد نقدي') : __('تسوية مصروف'),
-                                    'amount' => number_format((float) $s->amount, 2),
+                                    'amount' => number_format((float) $s->amount, 2, '.', ''),
                                     'desc' => $s->description ?: $s->notes,
                                     'doc' => $s->document_number,
                                 ])->values()->all(),
@@ -294,7 +294,7 @@
                         <tr class="hover:bg-slate-50/70">
                             <td class="px-4 py-3 whitespace-nowrap">
                                 <div class="font-mono font-bold text-slate-800">{{ $c->custody_code }}</div>
-                                <div class="text-[11px] text-slate-400 tabular-nums">{{ $c->issued_date?->format('Y-m-d') }}</div>
+                                <div class="text-[11px] text-slate-400 tabular-nums">{{ $c->issued_date?->format('Y/m/d') }}</div>
                             </td>
                             <td class="px-4 py-3">
                                 <div class="font-semibold text-slate-900">{{ $c->display_holder_name }}</div>
@@ -311,10 +311,10 @@
                                     <div class="text-[10px] text-slate-400">{{ __('بواسطة:') }} {{ $c->creator->name }}</div>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 font-bold text-slate-900 tabular-nums whitespace-nowrap">{{ number_format((float) $c->issued_amount, 2) }}</td>
-                            <td class="px-4 py-3 font-semibold text-emerald-700 tabular-nums whitespace-nowrap">{{ number_format($settledSum, 2) }}</td>
+                            <td class="px-4 py-3 font-bold text-slate-900 tabular-nums whitespace-nowrap">{{ number_format((float) $c->issued_amount, 2, '.', '') }}</td>
+                            <td class="px-4 py-3 font-semibold text-emerald-700 tabular-nums whitespace-nowrap">{{ number_format($settledSum, 2, '.', '') }}</td>
                             <td class="px-4 py-3 font-bold {{ $c->isRejected() ? 'text-slate-400 line-through' : ((float) $c->remaining_amount > 0 ? 'text-rose-700' : 'text-emerald-700') }} tabular-nums whitespace-nowrap">
-                                {{ number_format((float) $c->remaining_amount, 2) }}
+                                {{ number_format((float) $c->remaining_amount, 2, '.', '') }}
                             </td>
                             <td class="px-4 py-3">
                                 @if ($c->isPendingAcceptance())
@@ -333,7 +333,7 @@
                                         ✓ {{ __('مقبولة ومستلمة') }}
                                     </span>
                                     @if ($c->accepted_at)
-                                        <div class="mt-0.5 text-[10px] text-slate-400 tabular-nums">{{ $c->accepted_at->format('Y-m-d H:i') }}</div>
+                                        <div class="mt-0.5 text-[10px] text-slate-400 tabular-nums">{{ $c->accepted_at->format('Y/m/d H:i') }}</div>
                                     @endif
                                 @endif
                             </td>

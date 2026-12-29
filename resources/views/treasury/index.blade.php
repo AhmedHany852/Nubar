@@ -6,19 +6,25 @@
     $currency = $activeSheet?->currency ?? 'EGP';
     $missingRequiredLists = collect(\App\Models\TreasuryOption::REQUIRED_LIST_CATEGORIES)
         ->filter(fn ($c) => ($options[$c] ?? collect())->isEmpty());
-    $sectorOptions = $sectors ?? $options['sector']->map(fn ($o) => $o->display_label)->values();
-    $managementOptions = $managements ?? $options['management']->map(fn ($o) => $o->display_label)->values();
-    $departmentOptions = $departments ?? $options['department']->map(fn ($o) => $o->display_label)->values();
+    $routingOptions = $routings ?? ($options['routing'] ?? collect())->map(fn ($o) => $o->display_label)->values();
+    $sectorOptions = $sectors ?? ($options['sector'] ?? collect())->map(fn ($o) => $o->display_label)->values();
+    $managementOptions = $managements ?? ($options['management'] ?? collect())->map(fn ($o) => $o->display_label)->values();
+    $departmentOptions = $departments ?? ($options['department'] ?? collect())->map(fn ($o) => $o->display_label)->values();
+    $expenseItemOptions = $expenseItems ?? ($options['expense_item'] ?? collect())->map(fn ($o) => $o->display_label)->values();
     $comboConfigs = [
-        ['name' => 'sector', 'category' => 'sector', 'label' => __('القطاع'), 'opts' => $sectorOptions],
-        ['name' => 'management', 'category' => 'management', 'label' => __('الإدارة'), 'opts' => $managementOptions],
-        ['name' => 'department', 'category' => 'department', 'label' => __('القسم'), 'opts' => $departmentOptions],
+        ['name' => 'routing', 'category' => 'routing', 'label' => __('التوجيه'), 'opts' => $routingOptions, 'required' => false],
+        ['name' => 'sector', 'category' => 'sector', 'label' => __('القطاع'), 'opts' => $sectorOptions, 'required' => true],
+        ['name' => 'management', 'category' => 'management', 'label' => __('الإدارة'), 'opts' => $managementOptions, 'required' => true],
+        ['name' => 'department', 'category' => 'department', 'label' => __('القسم'), 'opts' => $departmentOptions, 'required' => true],
+        ['name' => 'expense_item', 'category' => 'expense_item', 'label' => __('البند'), 'opts' => $expenseItemOptions, 'required' => false],
     ];
-    $selectConfigs = [
-        ['name' => 'nubar_party_id', 'category' => 'nubar_party', 'label' => __('جهة صرف/استلام نوبار'), 'items' => $options['nubar_party']],
-        ['name' => 'client_party_id', 'category' => 'client_party', 'label' => __('جهة صرف/استلام العميل'), 'items' => $options['client_party']],
-        ['name' => 'account_name_id', 'category' => 'account_name', 'label' => __('اسم الحساب'), 'items' => $options['account_name']],
-        ['name' => 'payment_method_id', 'category' => 'payment_method', 'label' => __('طريقة الدفع'), 'items' => $options['payment_method']],
+    $primarySelectConfigs = [
+        ['name' => 'account_name_id', 'category' => 'account_name', 'label' => __('اسم الحساب'), 'items' => $options['account_name'], 'required' => true],
+        ['name' => 'payment_method_id', 'category' => 'payment_method', 'label' => __('طريقة الدفع'), 'items' => $options['payment_method'], 'required' => true],
+    ];
+    $legacySelectConfigs = [
+        ['name' => 'nubar_party_id', 'category' => 'nubar_party', 'label' => __('جهة صرف/استلام نوبار'), 'items' => $options['nubar_party'], 'required' => false],
+        ['name' => 'client_party_id', 'category' => 'client_party', 'label' => __('جهة صرف/استلام العميل'), 'items' => $options['client_party'], 'required' => false],
     ];
 @endphp
 
@@ -64,7 +70,7 @@
                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap shrink-0">
                     <span>🧾 {{ __('العُهد والتسويات') }}</span>
                     @if (($openCustodiesTotal ?? 0) > 0)
-                        <span class="rounded bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-bold tabular-nums">{{ number_format($openCustodiesTotal, 0) }}</span>
+                        <span class="rounded bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-bold tabular-nums">{{ number_format($openCustodiesTotal, 0, '.', '') }}</span>
                     @endif
                 </a>
             @endif
@@ -108,7 +114,7 @@
                 <span>{{ __('تصدير يومية اليوم') }}</span>
             </a>
 
-            <a href="{{ route('treasury.excel.template') }}"
+            <a href="{{ route('treasury.excel.template', array_filter(['sheet_id' => $activeSheet?->id])) }}"
                class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 hover:bg-slate-50 whitespace-nowrap shrink-0">
                 <svg class="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
@@ -176,68 +182,66 @@
                 @endif
             </div>
             <div class="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
-                <span class="text-lg font-bold text-slate-900">{{ number_format($openingBalance, 2) }}</span>
+                <span class="text-lg font-bold text-slate-900">{{ number_format($openingBalance, 2, '.', '') }}</span>
                 <span class="text-[11px] font-medium text-slate-400">{{ $currency }}</span>
             </div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
             <div class="text-xs font-medium text-slate-500">{{ __('إجمالي الوارد') }}</div>
             <div class="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
-                <span class="text-lg font-bold text-emerald-600" dir="ltr">+{{ number_format($totalIn, 2) }}</span>
+                <span class="text-lg font-bold text-emerald-600" dir="ltr">+{{ number_format($totalIn, 2, '.', '') }}</span>
                 <span class="text-[11px] font-medium text-slate-400">{{ $currency }}</span>
             </div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
             <div class="text-xs font-medium text-slate-500">{{ __('إجمالي المنصرف') }}</div>
             <div class="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
-                <span class="text-lg font-bold text-rose-600" dir="ltr">-{{ number_format($totalOut, 2) }}</span>
+                <span class="text-lg font-bold text-rose-600" dir="ltr">-{{ number_format($totalOut, 2, '.', '') }}</span>
                 <span class="text-[11px] font-medium text-slate-400">{{ $currency }}</span>
             </div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
             <div class="text-xs font-medium text-slate-500">{{ __('الرصيد الحالي') }}</div>
             <div class="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
-                <span class="text-lg font-bold {{ $netBalance >= 0 ? 'text-slate-900' : 'text-red-600' }}">{{ number_format($netBalance, 2) }}</span>
+                <span class="text-lg font-bold {{ $netBalance >= 0 ? 'text-slate-900' : 'text-red-600' }}">{{ number_format($netBalance, 2, '.', '') }}</span>
                 <span class="text-[11px] font-medium text-slate-400">{{ $currency }}</span>
             </div>
         </div>
     </div>
 
-    {{-- Invoice Approval Summary Strip --}}
+    {{-- Approved / Unapproved Split Amounts Strip --}}
     <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <a href="{{ route('treasury.index', array_merge(request()->except('invoice_status', 'page'), ['invoice_status' => 'approved'])) }}"
-           class="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 transition {{ request('invoice_status') === 'approved' ? 'border-emerald-400 bg-emerald-50/70' : 'border-slate-200 bg-white hover:border-emerald-200' }}">
+           class="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 transition {{ request('invoice_status') === 'approved' ? 'border-rose-400 bg-rose-50/70' : 'border-slate-200 bg-white hover:border-rose-200' }}">
             <div class="flex items-center gap-2.5">
-                <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-sm text-emerald-700">✓</span>
+                <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 text-sm text-rose-700">✓</span>
                 <div>
-                    <div class="text-xs font-bold text-slate-800">{{ __('فواتير معتمدة') }}</div>
-                    <div class="text-[11px] text-slate-500 tabular-nums">{{ number_format($invoiceStats['approved_count'] ?? 0) }} {{ __('قيد') }}</div>
+                    <div class="text-xs font-bold text-slate-800">{{ __('إجمالي المبلغ المعتمد') }}</div>
+                    <div class="text-[11px] text-slate-500 tabular-nums">{{ number_format($invoiceStats['approved_count'] ?? 0, 0, '.', '') }} {{ __('قيد') }}</div>
                 </div>
             </div>
-            <div class="flex items-center gap-4 text-xs tabular-nums">
-                <span class="font-semibold text-emerald-700" dir="ltr">+{{ number_format($invoiceStats['approved_in'] ?? 0, 2) }}</span>
-                <span class="font-semibold text-rose-700" dir="ltr">-{{ number_format($invoiceStats['approved_out'] ?? 0, 2) }}</span>
+            <div class="text-base font-bold text-rose-600 tabular-nums" dir="ltr">
+                {{ number_format($totalApprovedAmount ?? 0, 2, '.', '') }} <span class="text-[11px] font-medium text-slate-400">{{ $currency }}</span>
             </div>
         </a>
         <a href="{{ route('treasury.index', array_merge(request()->except('invoice_status', 'page'), ['invoice_status' => 'unapproved'])) }}"
-           class="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 transition {{ request('invoice_status') === 'unapproved' ? 'border-amber-400 bg-amber-50/70' : 'border-slate-200 bg-white hover:border-amber-200' }}">
+           class="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 transition {{ request('invoice_status') === 'unapproved' ? 'border-slate-500 bg-slate-100/80' : 'border-slate-200 bg-white hover:border-slate-300' }}">
             <div class="flex items-center gap-2.5">
-                <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-sm text-amber-700">⏳</span>
+                <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-sm text-slate-700">⏳</span>
                 <div>
-                    <div class="text-xs font-bold text-slate-800">{{ __('فواتير غير معتمدة') }}</div>
-                    <div class="text-[11px] text-slate-500 tabular-nums">{{ number_format($invoiceStats['unapproved_count'] ?? 0) }} {{ __('قيد') }}</div>
+                    <div class="text-xs font-bold text-slate-800">{{ __('إجمالي المبلغ الغير معتمد') }}</div>
+                    <div class="text-[11px] text-slate-500 tabular-nums">{{ number_format($invoiceStats['unapproved_count'] ?? 0, 0, '.', '') }} {{ __('قيد') }}</div>
                 </div>
             </div>
-            <div class="flex items-center gap-4 text-xs tabular-nums">
-                <span class="font-semibold text-emerald-700" dir="ltr">+{{ number_format($invoiceStats['unapproved_in'] ?? 0, 2) }}</span>
-                <span class="font-semibold text-rose-700" dir="ltr">-{{ number_format($invoiceStats['unapproved_out'] ?? 0, 2) }}</span>
+            <div class="text-base font-bold text-slate-900 tabular-nums" dir="ltr">
+                {{ number_format($totalUnapprovedAmount ?? 0, 2, '.', '') }} <span class="text-[11px] font-medium text-slate-400">{{ $currency }}</span>
             </div>
         </a>
     </div>
 
     {{-- Filter Bar --}}
     <form method="GET" action="{{ route('treasury.index') }}"
-          class="mb-5 grid items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-9">
+          class="mb-5 grid items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
         @if ($activeSheet)
             <input type="hidden" name="sheet_id" value="{{ $activeSheet->id }}">
         @endif
@@ -261,6 +265,24 @@
                 <option value="">{{ __('كل الأنشطة') }}</option>
                 @foreach ($managements as $mgmt)
                     <option value="{{ $mgmt }}" @selected(request('management') === $mgmt)>{{ $mgmt }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('التوجيه') }}</label>
+            <select name="routing" class="dms-select">
+                <option value="">{{ __('كل التوجيهات') }}</option>
+                @foreach ($routingOptions as $rt)
+                    <option value="{{ $rt }}" @selected(request('routing') === $rt)>{{ $rt }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold text-slate-500">{{ __('البند') }}</label>
+            <select name="expense_item" class="dms-select">
+                <option value="">{{ __('كل البنود') }}</option>
+                @foreach ($expenseItemOptions as $ei)
+                    <option value="{{ $ei }}" @selected(request('expense_item') === $ei)>{{ $ei }}</option>
                 @endforeach
             </select>
         </div>
@@ -302,49 +324,75 @@
         </div>
     </form>
 
-    {{-- Ledger Table --}}
-    <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table class="w-full whitespace-nowrap text-xs">
-            <thead class="border-b border-slate-200 bg-slate-50/90 text-[11px] font-semibold text-slate-500">
-                <tr>
-                    <th class="px-3 py-3 text-start">#</th>
-                    <th class="px-3 py-3 text-start">{{ __('التاريخ') }}</th>
-                    <th class="px-3 py-3 text-start">{{ __('القطاع') }}</th>
-                    <th class="px-3 py-3 text-start">{{ __('الإدارة') }}</th>
-                    <th class="px-3 py-3 text-start">{{ __('القسم') }}</th>
-                    <th class="px-3 py-3 text-start">{{ __('اسم المسؤول') }}</th>
-                    <th class="px-3 py-3 text-start">{{ __('اسم المنفذ') }}</th>
-                    <th class="px-3 py-3 text-start">{{ __('اسم المستقبل') }}</th>
-                    <th class="px-3 py-3 text-start">{{ __('المستند') }}</th>
-                    <th class="px-3 py-3 text-start">{{ __('نوع الفاتورة') }}</th>
-                    <th class="px-3 py-3 text-end">{{ __('الوارد') }}</th>
-                    <th class="px-3 py-3 text-end">{{ __('المنصرف') }}</th>
-                    <th class="px-3 py-3 text-end">{{ __('الرصيد') }}</th>
-                    <th class="px-3 py-3 text-start">{{ __('جهة نوبار') }}</th>
-                    <th class="px-3 py-3 text-start">{{ __('جهة العميل') }}</th>
-                    <th class="px-3 py-3 text-start">{{ __('اسم الحساب') }}</th>
-                    <th class="px-3 py-3 text-start">{{ __('طريقة الدفع') }}</th>
-                    <th class="px-3 py-3 text-start">{{ __('المرفقات') }}</th>
-                    <th class="px-3 py-3 text-end">{{ __('إجراءات') }}</th>
+    {{-- Unified 19-Column Ledger Table (matches Contracting Treasury Excel Sheet 1:1) --}}
+    <div class="overflow-x-auto rounded-xl border border-black/30 bg-white">
+        <table class="w-full whitespace-nowrap text-xs border-collapse">
+            <thead class="text-[11px] font-bold">
+                <tr class="bg-[#92D050] text-black border-b border-black/50">
+                    <th class="px-2.5 py-2 text-center border-e border-black/30">—</th>
+                    <th class="px-3 py-2 text-center border-e border-black/30 tabular-nums">{{ now()->format('Y/m/d') }}</th>
+                    <th colspan="3" class="px-3 py-2 text-center border-e border-black/30 text-xs font-extrabold">{{ $activeSheet ? __('يومية') . ' ' . $activeSheet->display_title : __('يومية الخزنة') }}</th>
+                    <th class="px-3 py-2 text-center border-e border-black/30">{{ $activeSheet?->sector_head_name ?: (auth()->user()?->name ?? '') }}</th>
+                    <th class="px-3 py-2 text-center border-e border-black/30">T</th>
+                    <th class="px-3 py-2 text-center border-e border-black/30"></th>
+                    <th class="px-3 py-2 text-center border-e border-black/30" dir="ltr">Treasury {{ now()->year }}</th>
+                    <th colspan="3" class="px-3 py-2 text-center border-e border-black/30 text-xs font-extrabold tracking-wide" dir="ltr">{{ \App\Models\Setting::appName() ?: 'ELNUBAR TRADING COMPANY' }}</th>
+                    <th colspan="9" class="px-3 py-2"></th>
+                </tr>
+                <tr class="border-b border-black/40 bg-[#002060] text-white">
+                    <th class="px-2.5 py-2.5 text-center border-e border-white/15">#</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('تاريخ') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('وارد') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('منصرف') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('الرصيد') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('التوجيه') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('طريقة الدفع') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('بيان العملية') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('اسم الحساب') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('ملاحظات') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('القطاع') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('الإدارة') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('القسم') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('البند') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('اسم المسؤول') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('اسم المنفذ') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('بيانات أخرى') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15">{{ __('مستندات الخزنة') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15 bg-[#0070C0]">{{ __('المبلغ المعتمد') }}</th>
+                    <th class="px-3 py-2.5 text-center border-e border-white/15 bg-[#0070C0]">{{ __('المبلغ الغير معتمد') }}</th>
+                    <th class="px-3 py-2.5 text-center">{{ __('إجراءات') }}</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100">
+            <tbody class="divide-y divide-slate-200">
+                @if ($lines->currentPage() === 1 && $activeSheet)
+                    <tr class="bg-rose-50/40 font-bold text-rose-600">
+                        <td class="px-2.5 py-2 text-center border-e border-slate-100 text-slate-400">—</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 tabular-nums">{{ ($lines->first()?->entry_date ?? now())->format('Y/m/d') }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 tabular-nums">{{ $openingBalance > 0 ? number_format($openingBalance, 2, '.', '') : '' }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 tabular-nums">{{ $openingBalance < 0 ? number_format(abs($openingBalance), 2, '.', '') : '' }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 tabular-nums">{{ number_format($openingBalance, 2, '.', '') }}</td>
+                        <td class="px-3 py-2 border-e border-slate-100"></td>
+                        <td class="px-3 py-2 border-e border-slate-100"></td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 tracking-wide">{{ __('رصيد افتتاحي') }}</td>
+                        <td colspan="13" class="px-3 py-2"></td>
+                    </tr>
+                @endif
                 @forelse ($lines as $line)
                     @php
                         $tDocs = $line->attachments->where('kind', 'treasury_doc')->values();
                         $rDocs = $line->attachments->where('kind', 'received_doc')->values();
+                        $isIncoming = (float) $line->incoming_amount > 0 && (float) $line->outgoing_amount <= 0;
                     @endphp
-                    <tr class="transition-colors hover:bg-slate-50/80">
-                        <td class="px-3 py-2.5 text-slate-400 tabular-nums">{{ ($lines->firstItem() ?? 0) + $loop->index }}</td>
-                        <td class="px-3 py-2.5 tabular-nums text-slate-700">{{ $line->entry_date?->format('Y-m-d') }}</td>
-                        <td class="px-3 py-2.5 text-slate-800">{{ $line->sector }}</td>
-                        <td class="px-3 py-2.5 text-slate-800">{{ $line->management }}</td>
-                        <td class="px-3 py-2.5 text-slate-800">{{ $line->department }}</td>
-                        <td class="px-3 py-2.5 text-slate-700">{{ $line->responsible_name }}</td>
-                        <td class="px-3 py-2.5 text-slate-700">{{ $line->executor_name }}</td>
-                        <td class="px-3 py-2.5 text-slate-700">{{ $line->receiver_name }}</td>
-                        <td class="px-3 py-2.5 text-slate-600">
-                            <span>{{ $line->document_number ?: '—' }}</span>
+                    <tr class="transition-colors hover:bg-slate-50 {{ $isIncoming ? 'bg-rose-50/20' : '' }}">
+                        <td class="px-2.5 py-2 text-center border-e border-slate-100 text-slate-400 tabular-nums">{{ ($lines->firstItem() ?? 0) + $loop->index }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 tabular-nums {{ $isIncoming ? 'font-bold text-rose-600' : 'text-slate-800' }}">{{ $line->entry_date?->format('Y/m/d') }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 font-bold text-rose-600 tabular-nums">{{ (float) $line->incoming_amount > 0 ? number_format((float) $line->incoming_amount, 2, '.', '') : '' }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 font-semibold text-slate-900 tabular-nums">{{ (float) $line->outgoing_amount > 0 ? number_format((float) $line->outgoing_amount, 2, '.', '') : '' }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 font-bold text-rose-600 tabular-nums">{{ number_format((float) ($line->running_balance ?? 0), 2, '.', '') }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 text-slate-700">{{ $line->routing ?: '' }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 text-slate-700">{{ $line->paymentMethod?->display_label ?? $line->payment_method_label }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 {{ $isIncoming ? 'font-bold text-rose-600' : 'font-medium text-slate-900' }}">
+                            <span>{{ $line->statement ?: ($line->document_number ?: '') }}</span>
                             @if ($line->custody)
                                 <a href="{{ route('treasury.custodies.index', ['q' => $line->custody->custody_code]) }}"
                                    class="ms-1 inline-flex rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 hover:bg-amber-100">
@@ -352,85 +400,84 @@
                                 </a>
                             @endif
                         </td>
-                        <td class="px-3 py-2.5">
-                            <form method="POST" action="{{ route('treasury.lines.toggle_invoice', $line) }}" class="inline">
-                                @csrf @method('PATCH')
-                                @if ($line->isApprovedInvoice())
-                                    <button type="submit" title="{{ __('اضغط لتحويلها إلى غير معتمدة') }}"
-                                            class="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100">
-                                        <span>✓</span><span>{{ __('معتمدة') }}</span>
-                                    </button>
-                                @else
-                                    <button type="submit" title="{{ __('اضغط لاعتماد الفاتورة') }}"
-                                            class="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100">
-                                        <span>⏳</span><span>{{ __('غير معتمدة') }}</span>
-                                    </button>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 {{ $isIncoming ? 'font-semibold text-rose-600' : 'text-slate-800' }}">{{ $line->accountOption?->display_label ?? $line->account_name_label }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 text-slate-700 max-w-[200px] truncate" title="{{ $line->notes }}">{{ $line->notes ?: '' }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 font-bold text-[#FF0000]">{{ $line->sector }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 text-slate-800">{{ $line->management }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 text-slate-800">{{ $line->department }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 {{ $isIncoming ? 'font-bold text-rose-600' : 'text-slate-800' }}">{{ $line->expense_item ?: '' }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 text-slate-700">{{ $line->responsible_name }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 text-slate-700">{{ $line->executor_name }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 text-slate-600">{{ $line->extra_details ?: '' }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100">
+                            <div class="flex flex-wrap items-center justify-center gap-1">
+                                @if ($line->document_number)
+                                    <span class="font-semibold text-slate-700">{{ $line->document_number }}</span>
                                 @endif
-                            </form>
-                        </td>
-                        <td class="px-3 py-2.5 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format((float) $line->incoming_amount, 2) }}</td>
-                        <td class="px-3 py-2.5 text-end font-semibold text-rose-700 tabular-nums">{{ number_format((float) $line->outgoing_amount, 2) }}</td>
-                        <td class="px-3 py-2.5 text-end font-bold text-slate-900 tabular-nums">{{ number_format((float) ($line->running_balance ?? 0), 2) }}</td>
-                        <td class="px-3 py-2.5 text-slate-700">{{ $line->nubarParty?->display_label ?? $line->nubar_party_label }}</td>
-                        <td class="px-3 py-2.5 text-slate-700">{{ $line->clientParty?->display_label ?? $line->client_party_label }}</td>
-                        <td class="px-3 py-2.5 text-slate-700">{{ $line->accountOption?->display_label ?? $line->account_name_label }}</td>
-                        <td class="px-3 py-2.5 text-slate-700">{{ $line->paymentMethod?->display_label ?? $line->payment_method_label }}</td>
-                        <td class="px-3 py-2.5">
-                            <div class="flex flex-wrap items-center gap-1">
                                 @foreach ($line->attachments as $att)
                                     @if ($att->isViewable())
                                         <button type="button" @click="$store.viewer.show(@js($att->viewerPayload()))"
-                                                class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] text-slate-700 hover:bg-slate-200"
+                                                class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-700 hover:bg-slate-200"
                                                 title="{{ $att->original_name }}">
-                                            {{ \Illuminate\Support\Str::limit($att->original_name, 14) }}
+                                            {{ \Illuminate\Support\Str::limit($att->original_name, 12) }}
                                         </button>
                                     @else
                                         <a href="{{ route('treasury.attachments.download', $att) }}"
-                                           class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] text-slate-700 hover:bg-slate-200">
-                                            {{ \Illuminate\Support\Str::limit($att->original_name, 14) }}
+                                           class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-700 hover:bg-slate-200">
+                                            {{ \Illuminate\Support\Str::limit($att->original_name, 12) }}
                                         </a>
                                     @endif
                                 @endforeach
                                 <button type="button"
-                                        @click="docsLine = { id: {{ $line->id }}, doc: @js($line->document_number ?: '#' . $line->id), items: @js($line->attachments->map(fn($a) => ['id'=>$a->id,'name'=>$a->original_name,'kind'=>$a->kind,'viewable'=>$a->isViewable(),'payload'=>$a->viewerPayload(),'download'=>route('treasury.attachments.download',$a),'del'=>route('treasury.attachments.destroy',$a)])->values()) }"
-                                        class="rounded border border-dashed border-slate-300 px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-slate-100">
-                                    + {{ __('مستندات') }} ({{ $tDocs->count() }}/{{ $rDocs->count() }})
+                                        @click="docsLine = { id: {{ $line->id }}, doc: @js($line->statement ?: ($line->document_number ?: '#' . $line->id)), items: @js($line->attachments->map(fn($a) => ['id'=>$a->id,'name'=>$a->original_name,'kind'=>$a->kind,'viewable'=>$a->isViewable(),'payload'=>$a->viewerPayload(),'download'=>route('treasury.attachments.download',$a),'del'=>route('treasury.attachments.destroy',$a)])->values()) }"
+                                        class="rounded border border-dashed border-slate-300 px-1.5 py-0.5 text-[10px] text-slate-500 hover:bg-slate-100">
+                                    📎 {{ $tDocs->count() + $rDocs->count() }}
                                 </button>
                             </div>
                         </td>
-                        <td class="px-3 py-2.5 text-end">
-                            <button type="button"
-                                    @click="editLine = @js([
-                                        'id' => $line->id,
-                                        'entry_date' => $line->entry_date?->format('Y-m-d'),
-                                        'sector' => $line->sector,
-                                        'management' => $line->management,
-                                        'department' => $line->department,
-                                        'responsible_name' => $line->responsible_name,
-                                        'executor_name' => $line->executor_name,
-                                        'receiver_name' => $line->receiver_name,
-                                        'document_number' => $line->document_number,
-                                        'invoice_status' => $line->invoice_status ?? 'approved',
-                                        'incoming_amount' => $line->incoming_amount,
-                                        'outgoing_amount' => $line->outgoing_amount,
-                                        'nubar_party_id' => $line->nubar_party_id,
-                                        'client_party_id' => $line->client_party_id,
-                                        'account_name_id' => $line->account_name_id,
-                                        'payment_method_id' => $line->payment_method_id,
-                                        'notes' => $line->notes,
-                                        'action' => route('treasury.lines.update', $line),
-                                    ])"
-                                    class="text-brand font-semibold hover:underline">{{ __('تعديل') }}</button>
-                            <form method="POST" action="{{ route('treasury.lines.destroy', $line) }}" class="ms-2.5 inline"
-                                  onsubmit="return confirm(@js(__('حذف هذا السطر؟')))">
-                                @csrf @method('DELETE')
-                                <button class="font-semibold text-red-600 hover:underline">{{ __('حذف') }}</button>
-                            </form>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 font-bold text-rose-600 tabular-nums">{{ (float) ($line->approved_amount ?? 0) > 0 ? number_format((float) $line->approved_amount, 2, '.', '') : '' }}</td>
+                        <td class="px-3 py-2 text-center border-e border-slate-100 font-bold text-slate-900 tabular-nums">{{ (float) ($line->unapproved_amount ?? 0) > 0 ? number_format((float) $line->unapproved_amount, 2, '.', '') : '' }}</td>
+                        <td class="px-3 py-2 text-center">
+                            <div class="flex items-center justify-center gap-2">
+                                <button type="button"
+                                        @click="editLine = @js([
+                                            'id' => $line->id,
+                                            'entry_date' => $line->entry_date?->format('Y-m-d'),
+                                            'routing' => $line->routing ?? '',
+                                            'statement' => $line->statement ?? '',
+                                            'sector' => $line->sector,
+                                            'management' => $line->management,
+                                            'department' => $line->department,
+                                            'expense_item' => $line->expense_item ?? '',
+                                            'responsible_name' => $line->responsible_name,
+                                            'executor_name' => $line->executor_name,
+                                            'receiver_name' => $line->receiver_name,
+                                            'extra_details' => $line->extra_details ?? '',
+                                            'document_number' => $line->document_number ?? '',
+                                            'invoice_status' => $line->invoice_status ?? 'approved',
+                                            'incoming_amount' => $line->incoming_amount,
+                                            'outgoing_amount' => $line->outgoing_amount,
+                                            'approved_amount' => $line->approved_amount ?? 0,
+                                            'unapproved_amount' => $line->unapproved_amount ?? 0,
+                                            'nubar_party_id' => $line->nubar_party_id,
+                                            'client_party_id' => $line->client_party_id,
+                                            'account_name_id' => $line->account_name_id,
+                                            'payment_method_id' => $line->payment_method_id,
+                                            'notes' => $line->notes ?? '',
+                                            'action' => route('treasury.lines.update', $line),
+                                        ])"
+                                        class="text-brand font-semibold hover:underline">{{ __('تعديل') }}</button>
+                                <form method="POST" action="{{ route('treasury.lines.destroy', $line) }}" class="inline"
+                                      onsubmit="return confirm(@js(__('حذف هذا السطر؟')))">
+                                    @csrf @method('DELETE')
+                                    <button class="font-semibold text-red-600 hover:underline">{{ __('حذف') }}</button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="19" class="px-4 py-12 text-center text-sm text-slate-400">
+                        <td colspan="21" class="px-4 py-12 text-center text-sm text-slate-400">
                             {{ __('لا توجد قيود في الخزنة بعد. اضغط «إضافة سطر يومية» أو استورد ملف Excel.') }}
                         </td>
                     </tr>
@@ -579,7 +626,7 @@
                                  @treasury-combo-added.window="if ($event.detail.category === @js($cf['category']) && !opts.includes($event.detail.label)) opts.push($event.detail.label)"
                                  @click.outside="open = false">
                                 <div class="mb-1.5 flex items-center justify-between gap-2">
-                                    <label class="text-xs font-semibold text-slate-700">{{ $cf['label'] }} <span class="text-rose-500">*</span></label>
+                                    <label class="text-xs font-semibold text-slate-700">{{ $cf['label'] }} @if (!empty($cf['required']))<span class="text-rose-500">*</span>@endif</label>
                                     <button type="button" @click="openQuickBox()"
                                             class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold text-brand hover:bg-indigo-50">
                                         + {{ __('إضافة') }}
@@ -590,7 +637,7 @@
                                            @focus="filtering = false; open = true"
                                            @input="filtering = true; open = true; $el.setCustomValidity('')"
                                            @invalid="$el.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))"
-                                           placeholder="{{ __('اختر أو اكتب...') }}" required autocomplete="off"
+                                           placeholder="{{ __('اختر أو اكتب...') }}" @required(!empty($cf['required'])) autocomplete="off"
                                            class="dms-input pe-9">
                                     <button type="button" tabindex="-1" @click="filtering = false; open = !open"
                                             class="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-slate-500 hover:text-slate-800">
@@ -639,26 +686,37 @@
                         @endforeach
                     </div>
 
+                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('المبلغ المعتمد') }}</label>
+                            <input type="number" step="0.01" min="0" name="approved_amount" value="{{ old('approved_amount', '') }}"
+                                   placeholder="{{ __('يُملأ تلقائياً أو أدخل يدوياً للتقسيم') }}"
+                                   class="dms-input tabular-nums text-rose-700 font-semibold">
+                        </div>
+                        <div>
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('المبلغ الغير معتمد') }}</label>
+                            <input type="number" step="0.01" min="0" name="unapproved_amount" value="{{ old('unapproved_amount', '') }}"
+                                   placeholder="{{ __('يُملأ تلقائياً أو أدخل يدوياً للتقسيم') }}"
+                                   class="dms-input tabular-nums">
+                        </div>
+                    </div>
+
                     <div class="mt-4 grid gap-4 sm:grid-cols-3">
                         <div>
-                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('اسم المسؤول') }} <span class="text-rose-500">*</span></label>
-                            <input type="text" name="responsible_name" value="{{ old('responsible_name') }}" required
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('بيان العملية') }}</label>
+                            <input type="text" name="statement" value="{{ old('statement') }}"
+                                   placeholder="{{ __('مثال: دفعة حسين شطا / مرتبات') }}" class="dms-input">
+                        </div>
+                        <div>
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('اسم المسؤول') }}</label>
+                            <input type="text" name="responsible_name" value="{{ old('responsible_name') }}"
                                    placeholder="{{ __('الاسم...') }}"
-                                   oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" oninput="this.setCustomValidity('')"
                                    class="dms-input">
                         </div>
                         <div>
-                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('اسم المنفذ') }} <span class="text-rose-500">*</span></label>
-                            <input type="text" name="executor_name" value="{{ old('executor_name') }}" required
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('اسم المنفذ') }}</label>
+                            <input type="text" name="executor_name" value="{{ old('executor_name') }}"
                                    placeholder="{{ __('الاسم...') }}"
-                                   oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" oninput="this.setCustomValidity('')"
-                                   class="dms-input">
-                        </div>
-                        <div>
-                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('اسم المستقبل') }} <span class="text-rose-500">*</span></label>
-                            <input type="text" name="receiver_name" value="{{ old('receiver_name') }}" required
-                                   placeholder="{{ __('الاسم...') }}"
-                                   oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" oninput="this.setCustomValidity('')"
                                    class="dms-input">
                         </div>
                     </div>
@@ -666,9 +724,9 @@
 
                 {{-- Section 3: Account, Parties & Details --}}
                 <div class="border-t border-slate-100 pt-5">
-                    <h4 class="mb-3 text-xs font-bold text-slate-500">{{ __('الحساب والجهات والتفاصيل') }}</h4>
+                    <h4 class="mb-3 text-xs font-bold text-slate-500">{{ __('الحساب والتفاصيل والمستند') }}</h4>
                     <div class="grid gap-4 sm:grid-cols-2">
-                        @foreach ($selectConfigs as $sf)
+                        @foreach ($primarySelectConfigs as $sf)
                             <div>
                                 <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ $sf['label'] }} <span class="text-rose-500">*</span></label>
                                 <select name="{{ $sf['name'] }}" required
@@ -691,19 +749,16 @@
 
                     <div class="mt-4 grid gap-4 sm:grid-cols-3">
                         <div>
-                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('نوع الفاتورة') }} <span class="text-rose-500">*</span></label>
-                            <select name="invoice_status" required
-                                    oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" onchange="this.setCustomValidity('')"
-                                    class="dms-select">
-                                <option value="">{{ __('اختر...') }}</option>
-                                <option value="approved" @selected(old('invoice_status') === 'approved')>{{ __('فاتورة معتمدة') }}</option>
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('نوع الفاتورة') }}</label>
+                            <select name="invoice_status" class="dms-select">
+                                <option value="approved" @selected(old('invoice_status', 'approved') === 'approved')>{{ __('فاتورة معتمدة') }}</option>
                                 <option value="unapproved" @selected(old('invoice_status') === 'unapproved')>{{ __('فاتورة غير معتمدة') }}</option>
                             </select>
                         </div>
                         <div>
-                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('بيان / رقم المستند') }}</label>
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('مستندات الخزنة (الوصف / الرقم)') }}</label>
                             <input type="text" name="document_number" value="{{ old('document_number') }}"
-                                   placeholder="{{ __('اختياري') }}" class="dms-input">
+                                   placeholder="{{ __('مثال: إيصال صرف / كشف مرتبات / سويفت') }}" class="dms-input">
                         </div>
                         <div>
                             <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('ملاحظات') }}</label>
@@ -711,6 +766,40 @@
                                    placeholder="{{ __('اختياري') }}" class="dms-input">
                         </div>
                     </div>
+
+                    <div class="mt-4">
+                        <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('بيانات أخرى') }}</label>
+                        <input type="text" name="extra_details" value="{{ old('extra_details') }}"
+                               placeholder="{{ __('اختياري') }}" class="dms-input">
+                    </div>
+
+                    <details class="mt-4 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                        <summary class="cursor-pointer text-xs font-semibold text-slate-600">{{ __('حقول إضافية اختيارية (المستقبل / جهات نوبار والعميل)') }}</summary>
+                        <div class="mt-3 grid gap-3 sm:grid-cols-3">
+                            <div>
+                                <label class="mb-1 block text-xs font-semibold text-slate-600">{{ __('اسم المستقبل') }}</label>
+                                <input type="text" name="receiver_name" value="{{ old('receiver_name') }}" placeholder="{{ __('اختياري') }}" class="dms-input">
+                            </div>
+                            @foreach ($legacySelectConfigs as $sf)
+                                <div>
+                                    <label class="mb-1 block text-xs font-semibold text-slate-600">{{ $sf['label'] }}</label>
+                                    <select name="{{ $sf['name'] }}"
+                                            data-quick-add-url="{{ route('treasury.quick_option') }}"
+                                            data-quick-add-field="label"
+                                            data-quick-add-extra='@json(["category" => $sf["category"]])'
+                                            data-quick-add-label="{{ __('إضافة خيار جديد...') }}"
+                                            data-quick-add-placeholder="{{ __('اكتب الاسم الجديد...') }}"
+                                            data-quick-add-sync="treasury_opt_{{ $sf['category'] }}"
+                                            class="dms-select">
+                                        <option value="">{{ __('اختر...') }}</option>
+                                        @foreach ($sf['items'] as $opt)
+                                            <option value="{{ $opt->id }}" @selected(old($sf['name']) == $opt->id)>{{ $opt->display_label }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            @endforeach
+                        </div>
+                    </details>
                 </div>
 
                 {{-- Section 4: Attachments --}}
@@ -913,7 +1002,7 @@
                                      @treasury-combo-added.window="if ($event.detail.category === @js($cf['category']) && !opts.includes($event.detail.label)) opts.push($event.detail.label)"
                                      @click.outside="open = false">
                                     <div class="mb-1.5 flex items-center justify-between gap-2">
-                                        <label class="text-xs font-semibold text-slate-700">{{ $cf['label'] }} <span class="text-rose-500">*</span></label>
+                                        <label class="text-xs font-semibold text-slate-700">{{ $cf['label'] }} @if (!empty($cf['required']))<span class="text-rose-500">*</span>@endif</label>
                                         <button type="button" @click="openQuickBox()"
                                                 class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold text-brand hover:bg-indigo-50">
                                             + {{ __('إضافة') }}
@@ -924,7 +1013,7 @@
                                                @focus="filtering = false; open = true"
                                                @input="filtering = true; open = true; $el.setCustomValidity('')"
                                                @invalid="$el.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))"
-                                               placeholder="{{ __('اختر أو اكتب...') }}" required autocomplete="off"
+                                               placeholder="{{ __('اختر أو اكتب...') }}" @required(!empty($cf['required'])) autocomplete="off"
                                                class="dms-input pe-9">
                                         <button type="button" tabindex="-1" @click="filtering = false; open = !open"
                                                 class="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-slate-500 hover:text-slate-800">
@@ -973,35 +1062,44 @@
                             @endforeach
                         </div>
 
+                        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                            <div>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('المبلغ المعتمد') }}</label>
+                                <input type="number" step="0.01" min="0" name="approved_amount" x-model="editLine.approved_amount"
+                                       placeholder="0.00" class="dms-input tabular-nums text-rose-700 font-semibold">
+                            </div>
+                            <div>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('المبلغ الغير معتمد') }}</label>
+                                <input type="number" step="0.01" min="0" name="unapproved_amount" x-model="editLine.unapproved_amount"
+                                       placeholder="0.00" class="dms-input tabular-nums">
+                            </div>
+                        </div>
+
                         <div class="mt-4 grid gap-4 sm:grid-cols-3">
                             <div>
-                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('اسم المسؤول') }} <span class="text-rose-500">*</span></label>
-                                <input type="text" name="responsible_name" x-model="editLine.responsible_name" required
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('بيان العملية') }}</label>
+                                <input type="text" name="statement" x-model="editLine.statement"
+                                       placeholder="{{ __('مثال: دفعة حسين شطا / مرتبات') }}" class="dms-input">
+                            </div>
+                            <div>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('اسم المسؤول') }}</label>
+                                <input type="text" name="responsible_name" x-model="editLine.responsible_name"
                                        placeholder="{{ __('الاسم...') }}"
-                                       oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" oninput="this.setCustomValidity('')"
                                        class="dms-input">
                             </div>
                             <div>
-                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('اسم المنفذ') }} <span class="text-rose-500">*</span></label>
-                                <input type="text" name="executor_name" x-model="editLine.executor_name" required
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('اسم المنفذ') }}</label>
+                                <input type="text" name="executor_name" x-model="editLine.executor_name"
                                        placeholder="{{ __('الاسم...') }}"
-                                       oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" oninput="this.setCustomValidity('')"
-                                       class="dms-input">
-                            </div>
-                            <div>
-                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('اسم المستقبل') }} <span class="text-rose-500">*</span></label>
-                                <input type="text" name="receiver_name" x-model="editLine.receiver_name" required
-                                       placeholder="{{ __('الاسم...') }}"
-                                       oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" oninput="this.setCustomValidity('')"
                                        class="dms-input">
                             </div>
                         </div>
                     </div>
 
                     <div class="border-t border-slate-100 pt-5">
-                        <h4 class="mb-3 text-xs font-bold text-slate-500">{{ __('الحساب والجهات والتفاصيل') }}</h4>
+                        <h4 class="mb-3 text-xs font-bold text-slate-500">{{ __('الحساب والتفاصيل والمستند') }}</h4>
                         <div class="grid gap-4 sm:grid-cols-2">
-                            @foreach ($selectConfigs as $sf)
+                            @foreach ($primarySelectConfigs as $sf)
                                 <div>
                                     <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ $sf['label'] }} <span class="text-rose-500">*</span></label>
                                     <select name="{{ $sf['name'] }}" x-model="editLine.{{ $sf['name'] }}" required
@@ -1024,19 +1122,16 @@
 
                         <div class="mt-4 grid gap-4 sm:grid-cols-3">
                             <div>
-                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('نوع الفاتورة') }} <span class="text-rose-500">*</span></label>
-                                <select name="invoice_status" x-model="editLine.invoice_status" required
-                                        oninvalid="this.setCustomValidity(@js(__('من فضلك أكمل هذا الحقل')))" onchange="this.setCustomValidity('')"
-                                        class="dms-select">
-                                    <option value="">{{ __('اختر...') }}</option>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('نوع الفاتورة') }}</label>
+                                <select name="invoice_status" x-model="editLine.invoice_status" class="dms-select">
                                     <option value="approved">{{ __('فاتورة معتمدة') }}</option>
                                     <option value="unapproved">{{ __('فاتورة غير معتمدة') }}</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('بيان / رقم المستند') }}</label>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('مستندات الخزنة (الوصف / الرقم)') }}</label>
                                 <input type="text" name="document_number" x-model="editLine.document_number"
-                                       placeholder="{{ __('اختياري') }}" class="dms-input">
+                                       placeholder="{{ __('مثال: إيصال صرف / كشف مرتبات / سويفت') }}" class="dms-input">
                             </div>
                             <div>
                                 <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('ملاحظات') }}</label>
@@ -1044,6 +1139,40 @@
                                        placeholder="{{ __('اختياري') }}" class="dms-input">
                             </div>
                         </div>
+
+                        <div class="mt-4">
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">{{ __('بيانات أخرى') }}</label>
+                            <input type="text" name="extra_details" x-model="editLine.extra_details"
+                                   placeholder="{{ __('اختياري') }}" class="dms-input">
+                        </div>
+
+                        <details class="mt-4 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                            <summary class="cursor-pointer text-xs font-semibold text-slate-600">{{ __('حقول إضافية اختيارية (المستقبل / جهات نوبار والعميل)') }}</summary>
+                            <div class="mt-3 grid gap-3 sm:grid-cols-3">
+                                <div>
+                                    <label class="mb-1 block text-xs font-semibold text-slate-600">{{ __('اسم المستقبل') }}</label>
+                                    <input type="text" name="receiver_name" x-model="editLine.receiver_name" placeholder="{{ __('اختياري') }}" class="dms-input">
+                                </div>
+                                @foreach ($legacySelectConfigs as $sf)
+                                    <div>
+                                        <label class="mb-1 block text-xs font-semibold text-slate-600">{{ $sf['label'] }}</label>
+                                        <select name="{{ $sf['name'] }}" x-model="editLine.{{ $sf['name'] }}"
+                                                data-quick-add-url="{{ route('treasury.quick_option') }}"
+                                                data-quick-add-field="label"
+                                                data-quick-add-extra='@json(["category" => $sf["category"]])'
+                                                data-quick-add-label="{{ __('إضافة خيار جديد...') }}"
+                                                data-quick-add-placeholder="{{ __('اكتب الاسم الجديد...') }}"
+                                                data-quick-add-sync="treasury_opt_{{ $sf['category'] }}"
+                                                class="dms-select">
+                                            <option value="">{{ __('اختر...') }}</option>
+                                            @foreach ($sf['items'] as $opt)
+                                                <option value="{{ $opt->id }}">{{ $opt->display_label }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </details>
                     </div>
 
                     <div class="border-t border-slate-100 pt-5">
@@ -1231,7 +1360,7 @@
 
             <div class="space-y-4 p-6">
                 <p class="text-xs leading-5 text-slate-500">
-                    {{ __('ارفع ملف .xlsx أو .csv بنفس أعمدة النموذج، وتأكد أن قيم القوائم (نوبار، العميل، الحساب، الدفع) مطابقة لما تم إضافته في إعدادات الخزنة.') }}
+                    {{ __('ارفع نفس شيت يومية الخزنة (.xlsx أو .csv) بـ 19 عمود مباشرةً (يتعرف النظام تلقائياً على صف العناوين في الصف 1 أو الصف 2 ويحدّث الرصيد الافتتاحي عند وجود سطر رصيد افتتاحي).') }}
                 </p>
                 <label class="flex h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-3 text-xs transition hover:border-slate-400 hover:bg-slate-50">
                     <span class="font-semibold text-slate-700 whitespace-nowrap">{{ __('اختر ملفات') }}</span>
@@ -1243,7 +1372,7 @@
             </div>
 
             <div class="flex items-center justify-between border-t border-slate-100 bg-slate-50/80 px-6 py-3.5">
-                <a href="{{ route('treasury.excel.template') }}" class="text-xs font-semibold text-brand hover:underline">{{ __('تحميل نموذج جاهز') }}</a>
+                <a href="{{ route('treasury.excel.template', array_filter(['sheet_id' => $activeSheet?->id])) }}" class="text-xs font-semibold text-brand hover:underline">{{ __('تحميل نفس الشيت كـ نموذج استيراد') }}</a>
                 <div class="flex gap-2">
                     <button type="button" @click="importModal = false"
                             class="h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-100">{{ __('إلغاء') }}</button>

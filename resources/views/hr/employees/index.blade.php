@@ -107,21 +107,21 @@
     <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs font-semibold text-slate-500">{{ __('إجمالي الموظفين') }}</div>
-            <div class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($summary['total']) }} <span class="text-xs font-normal text-emerald-700">({{ $summary['active'] }} {{ __('نشط') }})</span></div>
+            <div class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($summary['total'], 0, '.', '') }} <span class="text-xs font-normal text-emerald-700">({{ $summary['active'] }} {{ __('نشط') }})</span></div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs font-semibold text-slate-500">{{ __('إجمالي الأجر الحقيقي الصافي') }}</div>
-            <div class="mt-2 text-2xl font-bold text-indigo-700 tabular-nums">{{ number_format($summary['monthly_budget'], 2) }}</div>
+            <div class="mt-2 text-2xl font-bold text-indigo-700 tabular-nums">{{ number_format($summary['monthly_budget'], 2, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs font-semibold text-slate-500">{{ __('إجمالي الأجر التأميني') }}</div>
-            <div class="mt-2 text-2xl font-bold text-sky-700 tabular-nums">{{ number_format($summary['insured_total'] ?? 0, 2) }}</div>
+            <div class="mt-2 text-2xl font-bold text-sky-700 tabular-nums">{{ number_format($summary['insured_total'] ?? 0, 2, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs font-semibold text-slate-500">{{ __('خطوط الموبيل وكروت توتال') }}</div>
             <div class="mt-2 flex items-center gap-4 text-lg font-bold text-slate-900 tabular-nums">
-                <a href="{{ route('hr.telecom.index') }}" class="hover:text-brand">📱 {{ number_format($summary['mobile_lines'] ?? 0) }}</a>
-                <a href="{{ route('hr.total_cards.index') }}" class="hover:text-brand">⛽ {{ number_format($summary['total_cards'] ?? 0) }}</a>
+                <a href="{{ route('hr.telecom.index') }}" class="hover:text-brand">📱 {{ number_format($summary['mobile_lines'] ?? 0, 0, '.', '') }}</a>
+                <a href="{{ route('hr.total_cards.index') }}" class="hover:text-brand">⛽ {{ number_format($summary['total_cards'] ?? 0, 0, '.', '') }}</a>
             </div>
         </div>
     </div>
@@ -219,11 +219,11 @@
                                 <div class="font-medium text-slate-800">{{ $emp->display_job_title }}</div>
                                 <div class="text-[11px] text-slate-400">{{ $emp->department?->display_name ?? __('بدون قسم') }}</div>
                             </td>
-                            <td class="px-4 py-3 text-xs font-semibold tabular-nums text-slate-800">{{ number_format($emp->basic_salary, 2) }}</td>
-                            <td class="px-4 py-3 text-xs tabular-nums text-sky-700">{{ number_format($emp->insured_salary ?? 0, 2) }}</td>
-                            <td class="px-4 py-3 text-xs tabular-nums text-emerald-700">+{{ number_format($emp->allowances_total, 2) }}</td>
-                            <td class="px-4 py-3 text-xs tabular-nums text-rose-700">-{{ number_format($emp->fixed_deductions, 2) }}</td>
-                            <td class="px-4 py-3 text-xs font-bold tabular-nums text-slate-900">{{ number_format($emp->expected_net_salary, 2) }} <span class="font-normal text-slate-400">{{ $emp->currency }}</span></td>
+                            <td class="px-4 py-3 text-xs font-semibold tabular-nums text-slate-800">{{ number_format($emp->basic_salary, 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-xs tabular-nums text-sky-700">{{ number_format($emp->insured_salary ?? 0, 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-xs tabular-nums text-emerald-700">+{{ number_format($emp->allowances_total, 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-xs tabular-nums text-rose-700">-{{ number_format($emp->fixed_deductions, 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-xs font-bold tabular-nums text-slate-900">{{ number_format($emp->expected_net_salary, 2, '.', '') }} <span class="font-normal text-slate-400">{{ $emp->currency }}</span></td>
                             <td class="px-4 py-3 text-xs">
                                 <div class="flex items-center gap-1">
                                     <a href="{{ route('hr.telecom.index', ['employee_id' => $emp->id]) }}"

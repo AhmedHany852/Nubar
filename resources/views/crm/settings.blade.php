@@ -87,7 +87,7 @@
                         <div>
                             <span class="font-bold text-slate-900">{{ $prd->display_name }}</span>
                             <span class="ms-2 font-mono text-[10px] text-slate-400">{{ $prd->sku }}</span>
-                            <div class="text-[11px] text-slate-500 tabular-nums">{{ number_format($prd->unit_price, 2) }} · {{ __('ضريبة') }} {{ number_format($prd->tax_rate, 0) }}%</div>
+                            <div class="text-[11px] text-slate-500 tabular-nums">{{ number_format($prd->unit_price, 2, '.', '') }} · {{ __('ضريبة') }} {{ number_format($prd->tax_rate, 0, '.', '') }}%</div>
                         </div>
                         @if (auth()->user()->hasPermission('crm.settings'))
                             <form method="POST" action="{{ route('crm.settings.products.destroy', $prd) }}" onsubmit="return confirm(@js(__('حذف هذا الصنف؟')))">

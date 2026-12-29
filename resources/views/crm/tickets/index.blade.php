@@ -67,7 +67,7 @@
                                 </span>
                             </td>
                             <td class="px-4 py-3 font-mono text-[11px] {{ $slaOverdue ? 'font-bold text-rose-700' : 'text-slate-500' }}" dir="ltr">
-                                {{ $t->sla_due_at?->format('Y-m-d H:i') ?? '—' }}
+                                {{ $t->sla_due_at?->format('Y/m/d H:i') ?? '—' }}
                             </td>
                             <td class="px-4 py-3">
                                 <form method="POST" action="{{ route('crm.tickets.status', $t) }}">

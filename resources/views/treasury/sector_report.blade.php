@@ -173,18 +173,18 @@
     <div class="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs font-semibold text-slate-500">{{ __('إجمالي الإيرادات (الوارد)') }}</div>
-            <div class="mt-2 text-lg font-bold text-emerald-700 tabular-nums">{{ number_format($totals['total_in'], 2) }} <span class="text-[11px] font-normal text-slate-400">{{ $currency }}</span></div>
-            <div class="mt-1 text-[11px] text-slate-400">{{ number_format($totals['count']) }} {{ __('قيد') }}</div>
+            <div class="mt-2 text-lg font-bold text-emerald-700 tabular-nums">{{ number_format($totals['total_in'], 2, '.', '') }} <span class="text-[11px] font-normal text-slate-400">{{ $currency }}</span></div>
+            <div class="mt-1 text-[11px] text-slate-400">{{ number_format($totals['count'], 0, '.', '') }} {{ __('قيد') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs font-semibold text-slate-500">{{ __('إجمالي المصروفات (المنصرف)') }}</div>
-            <div class="mt-2 text-lg font-bold text-rose-700 tabular-nums">{{ number_format($totals['total_out'], 2) }} <span class="text-[11px] font-normal text-slate-400">{{ $currency }}</span></div>
+            <div class="mt-2 text-lg font-bold text-rose-700 tabular-nums">{{ number_format($totals['total_out'], 2, '.', '') }} <span class="text-[11px] font-normal text-slate-400">{{ $currency }}</span></div>
             <div class="mt-1 text-[11px] text-slate-400">{{ $selectedManagement ?: ($selectedSector ?: __('كل القطاعات')) }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs font-semibold text-slate-500">{{ __('صافي الإيراد') }}</div>
             <div class="mt-2 text-lg font-bold tabular-nums {{ $totals['net'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}">
-                {{ number_format($totals['net'], 2) }} <span class="text-[11px] font-normal text-slate-400">{{ $currency }}</span>
+                {{ number_format($totals['net'], 2, '.', '') }} <span class="text-[11px] font-normal text-slate-400">{{ $currency }}</span>
             </div>
             <div class="mt-1 text-[11px] text-slate-400">{{ __('الوارد - المنصرف') }}</div>
         </div>
@@ -193,9 +193,9 @@
                 <span>{{ __('الفواتير المعتمدة') }}</span>
                 <span>✓</span>
             </div>
-            <div class="mt-2 text-lg font-bold text-emerald-700 tabular-nums">{{ number_format($totals['approved_count']) }}</div>
+            <div class="mt-2 text-lg font-bold text-emerald-700 tabular-nums">{{ number_format($totals['approved_count'], 0, '.', '') }}</div>
             <div class="mt-1 text-[11px] text-emerald-700/80 tabular-nums">
-                +{{ number_format($totals['approved_in'], 0) }} / -{{ number_format($totals['approved_out'], 0) }}
+                +{{ number_format($totals['approved_in'], 0, '.', '') }} / -{{ number_format($totals['approved_out'], 0, '.', '') }}
             </div>
         </div>
         <div class="rounded-xl border border-amber-200 bg-amber-50/50 p-4 shadow-sm">
@@ -203,9 +203,9 @@
                 <span>{{ __('الفواتير غير المعتمدة') }}</span>
                 <span>⏳</span>
             </div>
-            <div class="mt-2 text-lg font-bold text-amber-800 tabular-nums">{{ number_format($totals['unapproved_count']) }}</div>
+            <div class="mt-2 text-lg font-bold text-amber-800 tabular-nums">{{ number_format($totals['unapproved_count'], 0, '.', '') }}</div>
             <div class="mt-1 text-[11px] text-amber-800/80 tabular-nums">
-                +{{ number_format($totals['unapproved_in'], 0) }} / -{{ number_format($totals['unapproved_out'], 0) }}
+                +{{ number_format($totals['unapproved_in'], 0, '.', '') }} / -{{ number_format($totals['unapproved_out'], 0, '.', '') }}
             </div>
         </div>
     </div>
@@ -236,14 +236,14 @@
                     @forelse ($sectorRows as $row)
                         <tr class="hover:bg-slate-50/70">
                             <td class="px-4 py-3 font-bold text-slate-900">{{ $row['sector'] }}</td>
-                            <td class="px-4 py-3 text-center tabular-nums text-slate-600">{{ number_format($row['count']) }}</td>
-                            <td class="px-4 py-3 text-end tabular-nums text-emerald-700">{{ number_format($row['approved_in'], 2) }}</td>
-                            <td class="px-4 py-3 text-end tabular-nums text-rose-700">{{ number_format($row['approved_out'], 2) }}</td>
-                            <td class="px-4 py-3 text-end tabular-nums text-amber-700">{{ number_format($row['unapproved_in'], 2) }}</td>
-                            <td class="px-4 py-3 text-end tabular-nums text-amber-800">{{ number_format($row['unapproved_out'], 2) }}</td>
-                            <td class="px-4 py-3 text-end font-semibold tabular-nums text-emerald-700">{{ number_format($row['total_in'], 2) }}</td>
-                            <td class="px-4 py-3 text-end font-semibold tabular-nums text-rose-700">{{ number_format($row['total_out'], 2) }}</td>
-                            <td class="px-4 py-3 text-end font-bold tabular-nums {{ $row['net'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}">{{ number_format($row['net'], 2) }}</td>
+                            <td class="px-4 py-3 text-center tabular-nums text-slate-600">{{ number_format($row['count'], 0, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end tabular-nums text-emerald-700">{{ number_format($row['approved_in'], 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end tabular-nums text-rose-700">{{ number_format($row['approved_out'], 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end tabular-nums text-amber-700">{{ number_format($row['unapproved_in'], 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end tabular-nums text-amber-800">{{ number_format($row['unapproved_out'], 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end font-semibold tabular-nums text-emerald-700">{{ number_format($row['total_in'], 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end font-semibold tabular-nums text-rose-700">{{ number_format($row['total_out'], 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end font-bold tabular-nums {{ $row['net'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}">{{ number_format($row['net'], 2, '.', '') }}</td>
                             <td class="px-4 py-3 text-end print:hidden">
                                 <a href="{{ route('treasury.sector_report', array_filter(['sector' => $row['sector'] === '—' ? null : $row['sector'], 'sheet_id' => $sheetId, 'invoice_status' => $invoiceStatus, 'date_from' => $dateFrom, 'date_to' => $dateTo])) }}"
                                    class="inline-flex rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100">
@@ -290,12 +290,12 @@
                         <tr class="hover:bg-slate-50/70">
                             <td class="px-4 py-3 font-semibold text-slate-700">{{ $row['sector'] }}</td>
                             <td class="px-4 py-3 font-bold text-slate-900">{{ $row['management'] }}</td>
-                            <td class="px-4 py-3 text-center tabular-nums text-slate-600">{{ number_format($row['count']) }}</td>
-                            <td class="px-4 py-3 text-end tabular-nums text-emerald-700">{{ number_format($row['approved_in'], 2) }}</td>
-                            <td class="px-4 py-3 text-end tabular-nums text-amber-700">{{ number_format($row['unapproved_in'], 2) }}</td>
-                            <td class="px-4 py-3 text-end font-semibold tabular-nums text-emerald-700">{{ number_format($row['total_in'], 2) }}</td>
-                            <td class="px-4 py-3 text-end font-semibold tabular-nums text-rose-700">{{ number_format($row['total_out'], 2) }}</td>
-                            <td class="px-4 py-3 text-end font-bold tabular-nums {{ $row['net'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}">{{ number_format($row['net'], 2) }}</td>
+                            <td class="px-4 py-3 text-center tabular-nums text-slate-600">{{ number_format($row['count'], 0, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end tabular-nums text-emerald-700">{{ number_format($row['approved_in'], 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end tabular-nums text-amber-700">{{ number_format($row['unapproved_in'], 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end font-semibold tabular-nums text-emerald-700">{{ number_format($row['total_in'], 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end font-semibold tabular-nums text-rose-700">{{ number_format($row['total_out'], 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end font-bold tabular-nums {{ $row['net'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}">{{ number_format($row['net'], 2, '.', '') }}</td>
                             <td class="px-4 py-3 text-end print:hidden">
                                 <a href="{{ route('treasury.sector_report', array_filter(['sector' => $row['sector'] === '—' ? null : $row['sector'], 'management' => $row['management'] === '—' ? null : $row['management'], 'sheet_id' => $sheetId, 'invoice_status' => $invoiceStatus, 'date_from' => $dateFrom, 'date_to' => $dateTo])) }}"
                                    class="inline-flex rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-800 hover:bg-sky-100">
@@ -342,12 +342,12 @@
                         <tr class="hover:bg-slate-50/70">
                             <td class="px-4 py-3 font-semibold text-slate-700">{{ $row['sector'] }}</td>
                             <td class="px-4 py-3 font-bold text-slate-900">{{ $row['account_name'] }}</td>
-                            <td class="px-4 py-3 text-center tabular-nums text-slate-600">{{ number_format($row['count']) }}</td>
-                            <td class="px-4 py-3 text-end tabular-nums text-emerald-700">{{ number_format($row['approved_in'], 2) }}</td>
-                            <td class="px-4 py-3 text-end tabular-nums text-amber-700">{{ number_format($row['unapproved_in'], 2) }}</td>
-                            <td class="px-4 py-3 text-end font-semibold tabular-nums text-emerald-700">{{ number_format($row['total_in'], 2) }}</td>
-                            <td class="px-4 py-3 text-end font-semibold tabular-nums text-rose-700">{{ number_format($row['total_out'], 2) }}</td>
-                            <td class="px-4 py-3 text-end font-bold tabular-nums {{ $row['net'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}">{{ number_format($row['net'], 2) }}</td>
+                            <td class="px-4 py-3 text-center tabular-nums text-slate-600">{{ number_format($row['count'], 0, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end tabular-nums text-emerald-700">{{ number_format($row['approved_in'], 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end tabular-nums text-amber-700">{{ number_format($row['unapproved_in'], 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end font-semibold tabular-nums text-emerald-700">{{ number_format($row['total_in'], 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end font-semibold tabular-nums text-rose-700">{{ number_format($row['total_out'], 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end font-bold tabular-nums {{ $row['net'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}">{{ number_format($row['net'], 2, '.', '') }}</td>
                             <td class="px-4 py-3 text-end print:hidden">
                                 @if (!empty($row['account_name_id']))
                                     <a href="{{ route('treasury.sector_report', array_filter(['sector' => $row['sector'] === '—' ? null : $row['sector'], 'management' => $selectedManagement, 'account_name_id' => $row['account_name_id'], 'sheet_id' => $sheetId, 'invoice_status' => $invoiceStatus, 'date_from' => $dateFrom, 'date_to' => $dateTo])) }}"
@@ -373,7 +373,7 @@
             <h2 class="text-sm font-bold text-slate-900">
                 📑 {{ $selectedSector ? __('كشف حركات قطاع:') . ' ' . $selectedSector . ($selectedManagement ? ' — ' . $selectedManagement : '') : __('تفاصيل حركات القطاعات') }}
             </h2>
-            <span class="text-xs text-slate-400">{{ number_format($lines->total()) }} {{ __('قيد') }}</span>
+            <span class="text-xs text-slate-400">{{ number_format($lines->total(), 0, '.', '') }} {{ __('قيد') }}</span>
         </div>
         <div class="overflow-x-auto">
             <table class="min-w-full whitespace-nowrap divide-y divide-slate-100 text-xs">
@@ -397,7 +397,7 @@
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($lines as $line)
                         <tr class="hover:bg-slate-50/70">
-                            <td class="px-3 py-2.5 tabular-nums text-slate-700">{{ $line->entry_date?->format('Y-m-d') }}</td>
+                            <td class="px-3 py-2.5 tabular-nums text-slate-700">{{ $line->entry_date?->format('Y/m/d') }}</td>
                             <td class="px-3 py-2.5 text-slate-600">{{ $line->sheet?->display_title ?? '—' }}</td>
                             <td class="px-3 py-2.5 font-semibold text-slate-900">{{ $line->sector ?: '—' }}</td>
                             <td class="px-3 py-2.5 font-medium text-sky-800">{{ $line->management ?: '—' }}</td>
@@ -410,8 +410,8 @@
                                     <span class="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">⏳ {{ __('غير معتمدة') }}</span>
                                 @endif
                             </td>
-                            <td class="px-3 py-2.5 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format((float) $line->incoming_amount, 2) }}</td>
-                            <td class="px-3 py-2.5 text-end font-semibold text-rose-700 tabular-nums">{{ number_format((float) $line->outgoing_amount, 2) }}</td>
+                            <td class="px-3 py-2.5 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format((float) $line->incoming_amount, 2, '.', '') }}</td>
+                            <td class="px-3 py-2.5 text-end font-semibold text-rose-700 tabular-nums">{{ number_format((float) $line->outgoing_amount, 2, '.', '') }}</td>
                             <td class="px-3 py-2.5 text-slate-700">{{ $line->accountOption?->display_label ?? $line->account_name_label }}</td>
                             <td class="px-3 py-2.5 text-slate-700">{{ $line->paymentMethod?->display_label ?? $line->payment_method_label }}</td>
                             <td class="px-3 py-2.5 text-slate-700">{{ $line->receiver_name }}</td>

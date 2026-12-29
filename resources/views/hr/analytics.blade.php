@@ -29,39 +29,39 @@
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs font-semibold text-slate-500">{{ __('الأجر الحقيقي الشهري') }}</div>
-            <div class="mt-2 text-2xl font-bold text-emerald-700 tabular-nums">{{ number_format($kpis['real_gross_total'] ?? $kpis['monthly_payroll'], 2) }}</div>
+            <div class="mt-2 text-2xl font-bold text-emerald-700 tabular-nums">{{ number_format($kpis['real_gross_total'] ?? $kpis['monthly_payroll'], 2, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs font-semibold text-slate-500">{{ __('الأجر التأميني المسجل') }}</div>
-            <div class="mt-2 text-2xl font-bold text-sky-700 tabular-nums">{{ number_format($kpis['insured_total'] ?? 0, 2) }}</div>
-            <div class="mt-1 text-[10px] text-slate-400">{{ __('حصة الشركة') }}: {{ number_format($kpis['company_insurance'] ?? 0, 0) }}</div>
+            <div class="mt-2 text-2xl font-bold text-sky-700 tabular-nums">{{ number_format($kpis['insured_total'] ?? 0, 2, '.', '') }}</div>
+            <div class="mt-1 text-[10px] text-slate-400">{{ __('حصة الشركة') }}: {{ number_format($kpis['company_insurance'] ?? 0, 0, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs font-semibold text-slate-500">{{ __('فواتير الموبيل والبنزين (الشهر)') }}</div>
-            <div class="mt-2 text-lg font-bold text-slate-900 tabular-nums">📱 {{ number_format($kpis['month_telecom_total'] ?? $kpis['month_telecom'] ?? 0, 2) }}</div>
+            <div class="mt-2 text-lg font-bold text-slate-900 tabular-nums">📱 {{ number_format($kpis['month_telecom_total'] ?? $kpis['month_telecom'] ?? 0, 2, '.', '') }}</div>
             <div class="text-[10px] font-semibold tabular-nums">
-                <span class="text-emerald-700">{{ __('شركة') }}: {{ number_format($kpis['month_telecom_company'] ?? 0, 0) }}</span> ·
-                <span class="text-rose-700">{{ __('موظف') }}: {{ number_format($kpis['month_telecom'] ?? 0, 0) }}</span>
+                <span class="text-emerald-700">{{ __('شركة') }}: {{ number_format($kpis['month_telecom_company'] ?? 0, 0, '.', '') }}</span> ·
+                <span class="text-rose-700">{{ __('موظف') }}: {{ number_format($kpis['month_telecom'] ?? 0, 0, '.', '') }}</span>
             </div>
-            <div class="mt-1.5 text-sm font-bold text-amber-700 tabular-nums">⛽ {{ number_format($kpis['month_fuel_total'] ?? $kpis['month_fuel'] ?? 0, 2) }}</div>
+            <div class="mt-1.5 text-sm font-bold text-amber-700 tabular-nums">⛽ {{ number_format($kpis['month_fuel_total'] ?? $kpis['month_fuel'] ?? 0, 2, '.', '') }}</div>
             <div class="text-[10px] font-semibold tabular-nums">
-                <span class="text-emerald-700">{{ __('شركة') }}: {{ number_format($kpis['month_fuel_company'] ?? 0, 0) }}</span> ·
-                <span class="text-rose-700">{{ __('موظف') }}: {{ number_format($kpis['month_fuel'] ?? 0, 0) }}</span>
+                <span class="text-emerald-700">{{ __('شركة') }}: {{ number_format($kpis['month_fuel_company'] ?? 0, 0, '.', '') }}</span> ·
+                <span class="text-rose-700">{{ __('موظف') }}: {{ number_format($kpis['month_fuel'] ?? 0, 0, '.', '') }}</span>
             </div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs font-semibold text-slate-500">{{ __('إجمالي تحاليل المعامل (الشهر)') }}</div>
-            <div class="mt-2 text-2xl font-bold text-sky-700 tabular-nums">{{ number_format($kpis['month_labs_total'] ?? 0, 2) }}</div>
+            <div class="mt-2 text-2xl font-bold text-sky-700 tabular-nums">{{ number_format($kpis['month_labs_total'] ?? 0, 2, '.', '') }}</div>
             <div class="mt-1 flex flex-wrap items-center gap-x-2 text-[10px] font-semibold tabular-nums">
-                <span class="text-emerald-700">{{ __('شركة') }}: {{ number_format($kpis['month_labs_company'] ?? 0, 0) }}</span>
-                <span class="text-rose-700">{{ __('موظف') }}: {{ number_format($kpis['month_labs'] ?? 0, 0) }}</span>
+                <span class="text-emerald-700">{{ __('شركة') }}: {{ number_format($kpis['month_labs_company'] ?? 0, 0, '.', '') }}</span>
+                <span class="text-rose-700">{{ __('موظف') }}: {{ number_format($kpis['month_labs'] ?? 0, 0, '.', '') }}</span>
             </div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs font-semibold text-slate-500">{{ __('سلف ومكافآت الشهر') }}</div>
             <div class="mt-2 flex items-baseline gap-2 tabular-nums">
-                <span class="text-base font-bold text-rose-700">-{{ number_format($kpis['month_advances'], 0) }}</span>
-                <span class="text-xs font-semibold text-emerald-700">+{{ number_format($kpis['month_bonuses'], 0) }}</span>
+                <span class="text-base font-bold text-rose-700">-{{ number_format($kpis['month_advances'], 0, '.', '') }}</span>
+                <span class="text-xs font-semibold text-emerald-700">+{{ number_format($kpis['month_bonuses'], 0, '.', '') }}</span>
             </div>
         </div>
     </div>
@@ -104,7 +104,7 @@
                 @forelse ($departmentBreakdown as $d)
                     <div class="flex items-center justify-between py-2.5">
                         <span class="font-semibold text-slate-800">{{ $d['name'] }} ({{ $d['count'] }} {{ __('موظف') }})</span>
-                        <span class="font-bold tabular-nums text-slate-900">{{ number_format($d['net'], 2) }} {{ $kpis['currency'] }}</span>
+                        <span class="font-bold tabular-nums text-slate-900">{{ number_format($d['net'], 2, '.', '') }} {{ $kpis['currency'] }}</span>
                     </div>
                 @empty
                     <p class="py-6 text-center text-xs text-slate-400">{{ __('لا توجد بيانات') }}</p>
@@ -129,7 +129,7 @@
                 </div>
                 <div class="rounded-lg bg-indigo-50 p-3 text-center">
                     <div class="text-indigo-700">{{ __('ساعات إضافي') }}</div>
-                    <div class="mt-1 text-lg font-bold text-indigo-800 tabular-nums">{{ number_format($attendanceSummary['overtime'], 1) }}</div>
+                    <div class="mt-1 text-lg font-bold text-indigo-800 tabular-nums">{{ number_format($attendanceSummary['overtime'], 1, '.', '') }}</div>
                 </div>
             </div>
         </div>

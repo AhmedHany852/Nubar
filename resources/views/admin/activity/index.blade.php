@@ -37,7 +37,7 @@
             @forelse ($logs as $log)
                 <tr class="hover:bg-slate-50">
                     <td class="whitespace-nowrap px-4 py-2.5 text-xs text-slate-400" title="{{ $log->created_at }}">
-                        {{ $log->created_at->format('Y-m-d H:i') }}
+                        {{ $log->created_at->format('Y/m/d H:i') }}
                     </td>
                     <td class="px-4 py-2.5">{{ $log->user?->name ?? __('النظام') }}</td>
                     <td class="px-4 py-2.5">{{ $log->label() }}</td>

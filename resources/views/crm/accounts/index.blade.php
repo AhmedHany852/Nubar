@@ -66,8 +66,8 @@
                                 <div class="font-mono text-[11px]" dir="ltr">{{ $acc->mobile ?: ($acc->phone ?: '—') }}</div>
                                 <div class="text-[10px] text-slate-400" dir="ltr">{{ $acc->email ?: '' }}</div>
                             </td>
-                            <td class="px-4 py-3 font-bold text-emerald-700 tabular-nums">{{ number_format((float) ($acc->won_revenue ?? 0), 2) }}</td>
-                            <td class="px-4 py-3 font-semibold text-sky-700 tabular-nums">{{ number_format((float) ($acc->open_pipeline ?? 0), 2) }}</td>
+                            <td class="px-4 py-3 font-bold text-emerald-700 tabular-nums">{{ number_format((float) ($acc->won_revenue ?? 0), 2, '.', '') }}</td>
+                            <td class="px-4 py-3 font-semibold text-sky-700 tabular-nums">{{ number_format((float) ($acc->open_pipeline ?? 0), 2, '.', '') }}</td>
                             <td class="px-4 py-3 text-[11px] text-slate-600">
                                 <span>{{ $acc->contacts_count }} {{ __('جهات اتصال') }} · {{ $acc->deals_count }} {{ __('صفقات') }}</span>
                                 @if ($acc->folder)

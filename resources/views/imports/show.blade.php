@@ -133,20 +133,20 @@
     <div class="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('قيمة البضاعة') }} ({{ $shipment->currency }})</div>
-            <div class="mt-1 text-xl font-bold text-slate-900 tabular-nums" dir="ltr">{{ number_format($shipment->goods_amount_fx, 2) }}</div>
-            <div class="text-[11px] text-slate-400" dir="ltr">Rate: {{ number_format($shipment->exchange_rate, 4) }}</div>
+            <div class="mt-1 text-xl font-bold text-slate-900 tabular-nums" dir="ltr">{{ number_format($shipment->goods_amount_fx, 2, '.', '') }}</div>
+            <div class="text-[11px] text-slate-400" dir="ltr">Rate: {{ number_format($shipment->exchange_rate, 4, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('قيمة البضاعة بالمصري/المحلي') }}</div>
-            <div class="mt-1 text-xl font-bold text-indigo-700 tabular-nums" dir="ltr">{{ number_format($goodsLocal, 2) }} <span class="text-xs">{{ $localCur }}</span></div>
+            <div class="mt-1 text-xl font-bold text-indigo-700 tabular-nums" dir="ltr">{{ number_format($goodsLocal, 2, '.', '') }} <span class="text-xs">{{ $localCur }}</span></div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('مصاريف الشحن والجمارك') }}</div>
-            <div class="mt-1 text-xl font-bold text-amber-700 tabular-nums" dir="ltr">{{ number_format($chargesLocal, 2) }} <span class="text-xs">{{ $localCur }}</span></div>
+            <div class="mt-1 text-xl font-bold text-amber-700 tabular-nums" dir="ltr">{{ number_format($chargesLocal, 2, '.', '') }} <span class="text-xs">{{ $localCur }}</span></div>
         </div>
         <div class="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 shadow-sm">
             <div class="text-xs font-semibold text-emerald-800">{{ __('التكلفة الإجمالية (Landed Cost)') }}</div>
-            <div class="mt-1 text-xl font-bold text-emerald-700 tabular-nums" dir="ltr">{{ number_format($shipment->landed_cost_local, 2) }} <span class="text-xs">{{ $localCur }}</span></div>
+            <div class="mt-1 text-xl font-bold text-emerald-700 tabular-nums" dir="ltr">{{ number_format($shipment->landed_cost_local, 2, '.', '') }} <span class="text-xs">{{ $localCur }}</span></div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="flex items-center justify-between gap-1 text-xs text-slate-500">
@@ -156,9 +156,9 @@
                 </span>
             </div>
             <div class="mt-1 text-xl font-bold tabular-nums {{ $pay['remaining_supplier_fx'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}" dir="ltr">
-                {{ number_format($pay['remaining_supplier_fx'], 2) }} <span class="text-xs">{{ $pay['currency'] }}</span>
+                {{ number_format($pay['remaining_supplier_fx'], 2, '.', '') }} <span class="text-xs">{{ $pay['currency'] }}</span>
             </div>
-            <div class="text-[11px] text-slate-500" dir="ltr">{{ __('سُدد') }}: {{ number_format($pay['paid_supplier_fx'], 2) }} ({{ $pay['supplier_pct'] }}%)</div>
+            <div class="text-[11px] text-slate-500" dir="ltr">{{ __('سُدد') }}: {{ number_format($pay['paid_supplier_fx'], 2, '.', '') }} ({{ $pay['supplier_pct'] }}%)</div>
         </div>
     </div>
 
@@ -172,7 +172,7 @@
                 </span>
                 @if ($pay['overpaid_supplier_fx'] > 0)
                     <span class="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-sky-700" dir="ltr">
-                        +{{ number_format($pay['overpaid_supplier_fx'], 2) }} {{ $pay['currency'] }}
+                        +{{ number_format($pay['overpaid_supplier_fx'], 2, '.', '') }} {{ $pay['currency'] }}
                     </span>
                 @endif
             </div>
@@ -204,19 +204,19 @@
                     <div class="h-full rounded-full transition-all {{ $payBarColor }}" style="width: {{ $pay['supplier_pct'] }}%"></div>
                 </div>
                 <dl class="mt-3 space-y-1.5 text-xs">
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('إجمالي البضاعة') }}</dt><dd class="font-mono font-semibold" dir="ltr">{{ number_format($pay['goods_fx'], 2) }} {{ $pay['currency'] }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('المسدد للمورد') }} ({{ $pay['supplier_payment_count'] }})</dt><dd class="font-mono font-bold text-emerald-700" dir="ltr">{{ number_format($pay['paid_supplier_fx'], 2) }} {{ $pay['currency'] }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('إجمالي البضاعة') }}</dt><dd class="font-mono font-semibold" dir="ltr">{{ number_format($pay['goods_fx'], 2, '.', '') }} {{ $pay['currency'] }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('المسدد للمورد') }} ({{ $pay['supplier_payment_count'] }})</dt><dd class="font-mono font-bold text-emerald-700" dir="ltr">{{ number_format($pay['paid_supplier_fx'], 2, '.', '') }} {{ $pay['currency'] }}</dd></div>
                     <div class="flex justify-between border-t border-slate-200 pt-1.5 font-bold">
                         <dt class="{{ $pay['remaining_supplier_fx'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}">{{ __('المتبقي للمورد') }}</dt>
-                        <dd class="font-mono {{ $pay['remaining_supplier_fx'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}" dir="ltr">{{ number_format($pay['remaining_supplier_fx'], 2) }} {{ $pay['currency'] }}</dd>
+                        <dd class="font-mono {{ $pay['remaining_supplier_fx'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}" dir="ltr">{{ number_format($pay['remaining_supplier_fx'], 2, '.', '') }} {{ $pay['currency'] }}</dd>
                     </div>
                 </dl>
                 @if ($pay['bank_count'] > 0)
                     <div class="mt-2.5 rounded-lg border border-indigo-200 bg-indigo-50/60 px-2.5 py-1.5 text-[11px] text-indigo-800">
                         🏦 {{ __('مستندات البنك المرتبطة') }} ({{ $pay['bank_count'] }}):
-                        <span class="font-mono font-bold" dir="ltr">{{ number_format($pay['bank_covered_fx'], 2) }} {{ $pay['currency'] }}</span>
+                        <span class="font-mono font-bold" dir="ltr">{{ number_format($pay['bank_covered_fx'], 2, '.', '') }} {{ $pay['currency'] }}</span>
                         @if ($pay['bank_settled_fx'] > 0)
-                            · {{ __('مسوى/مظهر') }}: <span class="font-mono font-bold" dir="ltr">{{ number_format($pay['bank_settled_fx'], 2) }}</span>
+                            · {{ __('مسوى/مظهر') }}: <span class="font-mono font-bold" dir="ltr">{{ number_format($pay['bank_settled_fx'], 2, '.', '') }}</span>
                         @endif
                     </div>
                 @endif
@@ -232,11 +232,11 @@
                     <div class="h-full rounded-full bg-indigo-500 transition-all" style="width: {{ $pay['charges_pct'] }}%"></div>
                 </div>
                 <dl class="mt-3 space-y-1.5 text-xs">
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('إجمالي المصاريف المقدّرة/المسجلة') }}</dt><dd class="font-mono font-semibold" dir="ltr">{{ number_format($pay['charges_local'], 2) }} {{ $localCur }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('المدفوع فعلياً من المصاريف') }}</dt><dd class="font-mono font-bold text-emerald-700" dir="ltr">{{ number_format($pay['paid_charges_local'], 2) }} {{ $localCur }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('إجمالي المصاريف المقدّرة/المسجلة') }}</dt><dd class="font-mono font-semibold" dir="ltr">{{ number_format($pay['charges_local'], 2, '.', '') }} {{ $localCur }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('المدفوع فعلياً من المصاريف') }}</dt><dd class="font-mono font-bold text-emerald-700" dir="ltr">{{ number_format($pay['paid_charges_local'], 2, '.', '') }} {{ $localCur }}</dd></div>
                     <div class="flex justify-between border-t border-slate-200 pt-1.5 font-bold">
                         <dt class="{{ $pay['remaining_charges_local'] > 0 ? 'text-amber-700' : 'text-emerald-700' }}">{{ __('المتبقي من المصاريف') }}</dt>
-                        <dd class="font-mono {{ $pay['remaining_charges_local'] > 0 ? 'text-amber-700' : 'text-emerald-700' }}" dir="ltr">{{ number_format($pay['remaining_charges_local'], 2) }} {{ $localCur }}</dd>
+                        <dd class="font-mono {{ $pay['remaining_charges_local'] > 0 ? 'text-amber-700' : 'text-emerald-700' }}" dir="ltr">{{ number_format($pay['remaining_charges_local'], 2, '.', '') }} {{ $localCur }}</dd>
                     </div>
                 </dl>
             </div>
@@ -251,12 +251,12 @@
                     <div class="h-full rounded-full bg-emerald-500 transition-all" style="width: {{ $pay['overall_pct'] }}%"></div>
                 </div>
                 <dl class="mt-3 space-y-1.5 text-xs">
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('التكلفة الكلية (Landed Cost)') }}</dt><dd class="font-mono font-semibold" dir="ltr">{{ number_format($pay['landed_local'], 2) }} {{ $localCur }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('إجمالي المسدد الفعلي') }}</dt><dd class="font-mono font-bold text-emerald-700" dir="ltr">{{ number_format($pay['paid_total_local'], 2) }} {{ $localCur }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('مُرحّل ليومية الخزنة') }}</dt><dd class="font-mono font-semibold text-indigo-700" dir="ltr">{{ number_format($pay['posted_treasury_local'], 2) }} {{ $localCur }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('التكلفة الكلية (Landed Cost)') }}</dt><dd class="font-mono font-semibold" dir="ltr">{{ number_format($pay['landed_local'], 2, '.', '') }} {{ $localCur }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('إجمالي المسدد الفعلي') }}</dt><dd class="font-mono font-bold text-emerald-700" dir="ltr">{{ number_format($pay['paid_total_local'], 2, '.', '') }} {{ $localCur }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('مُرحّل ليومية الخزنة') }}</dt><dd class="font-mono font-semibold text-indigo-700" dir="ltr">{{ number_format($pay['posted_treasury_local'], 2, '.', '') }} {{ $localCur }}</dd></div>
                     <div class="flex justify-between border-t border-slate-200 pt-1.5 font-bold">
                         <dt class="{{ $pay['remaining_total_local'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}">{{ __('إجمالي المتبقي') }}</dt>
-                        <dd class="font-mono {{ $pay['remaining_total_local'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}" dir="ltr">{{ number_format($pay['remaining_total_local'], 2) }} {{ $localCur }}</dd>
+                        <dd class="font-mono {{ $pay['remaining_total_local'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}" dir="ltr">{{ number_format($pay['remaining_total_local'], 2, '.', '') }} {{ $localCur }}</dd>
                     </div>
                 </dl>
             </div>
@@ -278,11 +278,11 @@
                     <div class="flex justify-between gap-2"><dt class="text-slate-400">{{ __('رقم ACID') }}</dt><dd class="font-mono font-bold text-indigo-700" dir="ltr">{{ $shipment->acid_number ?: '—' }}</dd></div>
                     <div class="flex justify-between gap-2"><dt class="text-slate-400">{{ __('البيان الجمركي') }}</dt><dd class="font-mono" dir="ltr">{{ $shipment->customs_declaration_no ?: '—' }}</dd></div>
                     <div class="flex justify-between gap-2"><dt class="text-slate-400">{{ __('المخلص الجمركي') }}</dt><dd>{{ $shipment->customs_broker ?: '—' }}</dd></div>
-                    <div class="border-t border-slate-100 pt-2 flex justify-between gap-2"><dt class="text-slate-400">{{ __('تاريخ الطلب') }}</dt><dd class="font-mono" dir="ltr">{{ $shipment->order_date?->format('Y-m-d') ?? '—' }}</dd></div>
-                    <div class="flex justify-between gap-2"><dt class="text-slate-400">{{ __('تاريخ الشحن ETD') }}</dt><dd class="font-mono" dir="ltr">{{ $shipment->etd_date?->format('Y-m-d') ?? '—' }}</dd></div>
-                    <div class="flex justify-between gap-2"><dt class="text-slate-400">{{ __('الوصول المتوقع ETA') }}</dt><dd class="font-mono {{ $shipment->is_delayed ? 'font-bold text-rose-700' : '' }}" dir="ltr">{{ $shipment->expected_arrival_date?->format('Y-m-d') ?? '—' }}</dd></div>
-                    <div class="flex justify-between gap-2"><dt class="text-slate-400">{{ __('الوصول الفعلي') }}</dt><dd class="font-mono" dir="ltr">{{ $shipment->actual_arrival_date?->format('Y-m-d') ?? '—' }}</dd></div>
-                    <div class="flex justify-between gap-2"><dt class="text-slate-400">{{ __('الإفراج / الاستلام') }}</dt><dd class="font-mono" dir="ltr">{{ $shipment->customs_release_date?->format('Y-m-d') ?? '—' }} / {{ $shipment->received_date?->format('Y-m-d') ?? '—' }}</dd></div>
+                    <div class="border-t border-slate-100 pt-2 flex justify-between gap-2"><dt class="text-slate-400">{{ __('تاريخ الطلب') }}</dt><dd class="font-mono" dir="ltr">{{ $shipment->order_date?->format('Y/m/d') ?? '—' }}</dd></div>
+                    <div class="flex justify-between gap-2"><dt class="text-slate-400">{{ __('تاريخ الشحن ETD') }}</dt><dd class="font-mono" dir="ltr">{{ $shipment->etd_date?->format('Y/m/d') ?? '—' }}</dd></div>
+                    <div class="flex justify-between gap-2"><dt class="text-slate-400">{{ __('الوصول المتوقع ETA') }}</dt><dd class="font-mono {{ $shipment->is_delayed ? 'font-bold text-rose-700' : '' }}" dir="ltr">{{ $shipment->expected_arrival_date?->format('Y/m/d') ?? '—' }}</dd></div>
+                    <div class="flex justify-between gap-2"><dt class="text-slate-400">{{ __('الوصول الفعلي') }}</dt><dd class="font-mono" dir="ltr">{{ $shipment->actual_arrival_date?->format('Y/m/d') ?? '—' }}</dd></div>
+                    <div class="flex justify-between gap-2"><dt class="text-slate-400">{{ __('الإفراج / الاستلام') }}</dt><dd class="font-mono" dir="ltr">{{ $shipment->customs_release_date?->format('Y/m/d') ?? '—' }} / {{ $shipment->received_date?->format('Y/m/d') ?? '—' }}</dd></div>
                 </dl>
                 @if ($shipment->notes)
                     <p class="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">{{ $shipment->notes }}</p>
@@ -292,16 +292,16 @@
             <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                 <h2 class="mb-3 text-sm font-bold text-slate-900">🧮 {{ __('تفصيل التكلفة الإجمالية (Landed Cost)') }}</h2>
                 <dl class="space-y-2 text-xs">
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('قيمة البضاعة') }}</dt><dd class="font-mono font-bold" dir="ltr">{{ number_format($goodsLocal, 2) }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('الشحن الدولي والنولون') }}</dt><dd class="font-mono" dir="ltr">{{ number_format($shipment->freight_amount_local, 2) }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('التأمين') }}</dt><dd class="font-mono" dir="ltr">{{ number_format($shipment->insurance_amount_local, 2) }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('الجمارك والضرائب') }}</dt><dd class="font-mono" dir="ltr">{{ number_format($shipment->customs_duty_amount, 2) }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('أتعاب التخليص والأرضيات') }}</dt><dd class="font-mono" dir="ltr">{{ number_format($shipment->clearance_fees_amount, 2) }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('النقل الداخلي') }}</dt><dd class="font-mono" dir="ltr">{{ number_format($shipment->inland_transport_amount, 2) }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('مصروفات أخرى') }}</dt><dd class="font-mono" dir="ltr">{{ number_format($shipment->other_costs_amount, 2) }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('قيمة البضاعة') }}</dt><dd class="font-mono font-bold" dir="ltr">{{ number_format($goodsLocal, 2, '.', '') }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('الشحن الدولي والنولون') }}</dt><dd class="font-mono" dir="ltr">{{ number_format($shipment->freight_amount_local, 2, '.', '') }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('التأمين') }}</dt><dd class="font-mono" dir="ltr">{{ number_format($shipment->insurance_amount_local, 2, '.', '') }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('الجمارك والضرائب') }}</dt><dd class="font-mono" dir="ltr">{{ number_format($shipment->customs_duty_amount, 2, '.', '') }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('أتعاب التخليص والأرضيات') }}</dt><dd class="font-mono" dir="ltr">{{ number_format($shipment->clearance_fees_amount, 2, '.', '') }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('النقل الداخلي') }}</dt><dd class="font-mono" dir="ltr">{{ number_format($shipment->inland_transport_amount, 2, '.', '') }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('مصروفات أخرى') }}</dt><dd class="font-mono" dir="ltr">{{ number_format($shipment->other_costs_amount, 2, '.', '') }}</dd></div>
                     <div class="flex justify-between border-t border-slate-200 pt-2 text-sm font-bold text-emerald-700">
                         <dt>{{ __('الإجمالي الكلي') }}</dt>
-                        <dd class="font-mono" dir="ltr">{{ number_format($shipment->landed_cost_local, 2) }} {{ $localCur }}</dd>
+                        <dd class="font-mono" dir="ltr">{{ number_format($shipment->landed_cost_local, 2, '.', '') }} {{ $localCur }}</dd>
                     </div>
                 </dl>
             </div>
@@ -347,10 +347,10 @@
                                             <div class="font-mono text-[10px] text-slate-400">HS: {{ $item->hs_code }}</div>
                                         @endif
                                     </td>
-                                    <td class="px-3 py-2 text-end font-mono" dir="ltr">{{ number_format($item->quantity, 2) }} {{ $item->unit }}</td>
-                                    <td class="px-3 py-2 text-end font-mono" dir="ltr">{{ number_format($item->unit_price_fx, 2) }}</td>
-                                    <td class="px-3 py-2 text-end font-mono font-semibold" dir="ltr">{{ number_format($item->total_fx, 2) }}</td>
-                                    <td class="px-3 py-2 text-end font-mono font-bold text-emerald-700" dir="ltr">{{ number_format($item->landedUnitCostLocal($shipment), 2) }}</td>
+                                    <td class="px-3 py-2 text-end font-mono" dir="ltr">{{ number_format($item->quantity, 2, '.', '') }} {{ $item->unit }}</td>
+                                    <td class="px-3 py-2 text-end font-mono" dir="ltr">{{ number_format($item->unit_price_fx, 2, '.', '') }}</td>
+                                    <td class="px-3 py-2 text-end font-mono font-semibold" dir="ltr">{{ number_format($item->total_fx, 2, '.', '') }}</td>
+                                    <td class="px-3 py-2 text-end font-mono font-bold text-emerald-700" dir="ltr">{{ number_format($item->landedUnitCostLocal($shipment), 2, '.', '') }}</td>
                                     <td class="px-3 py-2 text-end">
                                         <form method="POST" action="{{ route('imports.shipments.items.destroy', [$shipment, $item]) }}">
                                             @csrf @method('DELETE')
@@ -388,7 +388,7 @@
                         </div>
                         <div x-show="costType === 'goods_payment'" class="rounded-lg border border-indigo-200 bg-indigo-50/60 px-3 py-1.5 text-[11px] text-indigo-800">
                             💡 {{ __('سيتم خصم هذا المبلغ من رصيد المورد تلقائياً دون تكرار إضافته على قيمة البضاعة.') }}
-                            <strong class="font-mono" dir="ltr">{{ __('المتبقي حالياً') }}: {{ number_format($pay['remaining_supplier_fx'], 2) }} {{ $pay['currency'] }}</strong>
+                            <strong class="font-mono" dir="ltr">{{ __('المتبقي حالياً') }}: {{ number_format($pay['remaining_supplier_fx'], 2, '.', '') }} {{ $pay['currency'] }}</strong>
                         </div>
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div class="flex flex-wrap items-center gap-4">
@@ -441,16 +441,16 @@
                                         @endif
                                     </div>
                                     <div class="mt-0.5 text-[11px] text-slate-400" dir="ltr">
-                                        {{ $cost->cost_date?->format('Y-m-d') }} · {{ number_format($cost->amount_fx, 2) }} {{ $cost->currency }}
+                                        {{ $cost->cost_date?->format('Y/m/d') }} · {{ number_format($cost->amount_fx, 2, '.', '') }} {{ $cost->currency }}
                                         @if ($cost->currency !== $localCur)
-                                            (Rate: {{ number_format($cost->exchange_rate, 4) }})
+                                            (Rate: {{ number_format($cost->exchange_rate, 4, '.', '') }})
                                         @endif
                                     </div>
                                 </div>
 
                                 <div class="flex items-center gap-2">
                                     <span class="font-mono text-sm font-bold text-slate-900" dir="ltr">
-                                        {{ number_format($cost->amount_local, 2) }} {{ $localCur }}
+                                        {{ number_format($cost->amount_local, 2, '.', '') }} {{ $localCur }}
                                     </span>
                                     @if (!$cost->treasury_line_id && auth()->user()->canAccessTreasury() && $sheets->isNotEmpty())
                                         <button type="button" @click="treasuryCostId = {{ $cost->id }}"
@@ -545,7 +545,7 @@
                                 <option value="">{{ __('اختر مستند بنكي غير مربوط...') }}</option>
                                 @foreach ($unlinkedBankDocs as $ubd)
                                     <option value="{{ $ubd->id }}">
-                                        {{ $ubd->doc_code }} · {{ __(\App\Models\ImportBankDocument::DOC_TYPES[$ubd->doc_type] ?? $ubd->doc_type) }} — {{ $ubd->bank_name }} {{ $ubd->reference_no ? '(#' . $ubd->reference_no . ')' : '' }} ({{ number_format($ubd->amount_fx, 0) }} {{ $ubd->currency }})
+                                        {{ $ubd->doc_code }} · {{ __(\App\Models\ImportBankDocument::DOC_TYPES[$ubd->doc_type] ?? $ubd->doc_type) }} — {{ $ubd->bank_name }} {{ $ubd->reference_no ? '(#' . $ubd->reference_no . ')' : '' }} ({{ number_format($ubd->amount_fx, 0, '.', '') }} {{ $ubd->currency }})
                                     </option>
                                 @endforeach
                             </select>
@@ -619,12 +619,12 @@
                                         @endif
                                     </div>
                                     <div class="mt-0.5 text-[11px] text-slate-400" dir="ltr">
-                                        {{ $bdoc->doc_code }} · {{ $bdoc->payment_method }} · {{ number_format($bdoc->amount_fx, 2) }} {{ $bdoc->currency }}
+                                        {{ $bdoc->doc_code }} · {{ $bdoc->payment_method }} · {{ number_format($bdoc->amount_fx, 2, '.', '') }} {{ $bdoc->currency }}
                                         @if ($bdoc->bank_fees_local > 0)
-                                            · Fees: {{ number_format($bdoc->bank_fees_local, 2) }} {{ $localCur }}
+                                            · Fees: {{ number_format($bdoc->bank_fees_local, 2, '.', '') }} {{ $localCur }}
                                         @endif
                                         @if ($bdoc->expiry_date)
-                                            · Exp: {{ $bdoc->expiry_date->format('Y-m-d') }}
+                                            · Exp: {{ $bdoc->expiry_date->format('Y/m/d') }}
                                         @endif
                                     </div>
                                 </div>

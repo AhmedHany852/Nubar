@@ -64,11 +64,11 @@
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('إجمالي القيمة') }} ({{ $localCur }})</div>
-            <div class="mt-1.5 text-lg font-bold text-emerald-700 tabular-nums" dir="ltr">{{ number_format($summary['total_local'], 0) }}</div>
+            <div class="mt-1.5 text-lg font-bold text-emerald-700 tabular-nums" dir="ltr">{{ number_format($summary['total_local'], 0, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('عمولات ومصاريف البنك') }}</div>
-            <div class="mt-1.5 text-lg font-bold text-slate-900 tabular-nums" dir="ltr">{{ number_format($summary['total_fees_local'], 0) }}</div>
+            <div class="mt-1.5 text-lg font-bold text-slate-900 tabular-nums" dir="ltr">{{ number_format($summary['total_fees_local'], 0, '.', '') }}</div>
         </div>
     </div>
 
@@ -182,17 +182,17 @@
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-end">
-                                <div class="font-mono font-bold text-slate-900" dir="ltr">{{ number_format($doc->amount_fx, 2) }} {{ $doc->currency }}</div>
-                                <div class="font-mono text-[11px] text-emerald-700" dir="ltr">{{ number_format($doc->amount_local, 2) }} {{ $localCur }}</div>
+                                <div class="font-mono font-bold text-slate-900" dir="ltr">{{ number_format($doc->amount_fx, 2, '.', '') }} {{ $doc->currency }}</div>
+                                <div class="font-mono text-[11px] text-emerald-700" dir="ltr">{{ number_format($doc->amount_local, 2, '.', '') }} {{ $localCur }}</div>
                                 @if ($doc->bank_fees_local > 0)
-                                    <div class="font-mono text-[10px] text-amber-700" dir="ltr">{{ __('عمولة') }}: {{ number_format($doc->bank_fees_local, 2) }}</div>
+                                    <div class="font-mono text-[10px] text-amber-700" dir="ltr">{{ __('عمولة') }}: {{ number_format($doc->bank_fees_local, 2, '.', '') }}</div>
                                 @endif
                             </td>
                             <td class="px-4 py-3 font-mono text-[11px]" dir="ltr">
-                                <div>{{ __('إصدار') }}: {{ $doc->issue_date?->format('Y-m-d') ?? '—' }}</div>
+                                <div>{{ __('إصدار') }}: {{ $doc->issue_date?->format('Y/m/d') ?? '—' }}</div>
                                 @if ($doc->expiry_date)
                                     <div class="{{ $doc->is_expired ? 'font-bold text-rose-700' : ($doc->is_expiring_soon ? 'font-bold text-amber-700' : 'text-slate-500') }}">
-                                        {{ $doc->is_expired ? '⚠️' : ($doc->is_expiring_soon ? '⏰' : '') }} {{ __('انتهاء') }}: {{ $doc->expiry_date->format('Y-m-d') }}
+                                        {{ $doc->is_expired ? '⚠️' : ($doc->is_expiring_soon ? '⏰' : '') }} {{ __('انتهاء') }}: {{ $doc->expiry_date->format('Y/m/d') }}
                                     </div>
                                 @endif
                             </td>

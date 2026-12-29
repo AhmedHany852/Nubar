@@ -291,7 +291,7 @@
                             <td class="px-4 py-3 tabular-nums" dir="ltr">
                                 @if ($task->due_date)
                                     <span class="{{ $task->is_overdue ? 'font-bold text-rose-600' : 'text-slate-600' }}">
-                                        {{ $task->due_date->format('Y-m-d H:i') }}
+                                        {{ $task->due_date->format('Y/m/d H:i') }}
                                     </span>
                                 @else
                                     —

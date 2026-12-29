@@ -64,7 +64,7 @@
                             </td>
                             <td class="px-4 py-3 text-center font-bold tabular-nums">{{ $sup->shipments_count }}</td>
                             <td class="px-4 py-3 text-end font-mono font-bold text-emerald-700" dir="ltr">
-                                {{ number_format((float) ($sup->total_landed_local ?? 0), 0) }}
+                                {{ number_format((float) ($sup->total_landed_local ?? 0), 0, '.', '') }}
                             </td>
                             <td class="px-4 py-3 text-end">
                                 <div class="inline-flex items-center gap-2">

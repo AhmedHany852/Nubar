@@ -142,15 +142,15 @@
             </div>
             <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div class="text-xs text-slate-500">{{ __('إجمالي المستحقات (Gross)') }}</div>
-                <div class="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($activeRun->total_gross, 2) }} <span class="text-xs font-normal text-slate-400">{{ $activeRun->currency }}</span></div>
+                <div class="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($activeRun->total_gross, 2, '.', '') }} <span class="text-xs font-normal text-slate-400">{{ $activeRun->currency }}</span></div>
             </div>
             <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div class="text-xs text-slate-500">{{ __('إجمالي الاستقطاعات') }}</div>
-                <div class="mt-1.5 text-2xl font-bold text-rose-700 tabular-nums">{{ number_format($activeRun->total_deductions, 2) }}</div>
+                <div class="mt-1.5 text-2xl font-bold text-rose-700 tabular-nums">{{ number_format($activeRun->total_deductions, 2, '.', '') }}</div>
             </div>
             <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div class="text-xs text-slate-500">{{ __('صافي الرواتب المستحقة (Net)') }}</div>
-                <div class="mt-1.5 text-2xl font-bold text-emerald-700 tabular-nums">{{ number_format($activeRun->total_net, 2) }} <span class="text-xs font-normal text-slate-400">{{ $activeRun->currency }}</span></div>
+                <div class="mt-1.5 text-2xl font-bold text-emerald-700 tabular-nums">{{ number_format($activeRun->total_net, 2, '.', '') }} <span class="text-xs font-normal text-slate-400">{{ $activeRun->currency }}</span></div>
             </div>
         </div>
 
@@ -204,27 +204,27 @@
                                     <div class="text-[11px] text-slate-400">{{ $it->employee?->employee_code }} · {{ $it->employee?->department?->display_name ?? '—' }}</div>
                                 </td>
                                 <td class="px-3 py-3 tabular-nums">
-                                    <div class="font-semibold text-slate-800">{{ number_format($it->basic_salary, 2) }}</div>
+                                    <div class="font-semibold text-slate-800">{{ number_format($it->basic_salary, 2, '.', '') }}</div>
                                     @if ((float) ($it->insured_salary ?? 0) > 0)
-                                        <div class="text-[10px] text-sky-700">{{ __('تأميني') }}: {{ number_format($it->insured_salary, 2) }}</div>
+                                        <div class="text-[10px] text-sky-700">{{ __('تأميني') }}: {{ number_format($it->insured_salary, 2, '.', '') }}</div>
                                     @endif
                                 </td>
-                                <td class="px-3 py-3 tabular-nums text-emerald-700">+{{ number_format($it->allowances_total, 2) }}</td>
-                                <td class="px-3 py-3 tabular-nums text-emerald-700">+{{ number_format((float) $it->overtime_amount + (float) $it->bonuses_amount, 2) }}</td>
-                                <td class="px-3 py-3 font-semibold tabular-nums text-slate-900">{{ number_format($it->gross_salary, 2) }}</td>
-                                <td class="px-3 py-3 tabular-nums text-rose-700">-{{ number_format((float) $it->social_insurance + (float) $it->income_tax, 2) }}</td>
+                                <td class="px-3 py-3 tabular-nums text-emerald-700">+{{ number_format($it->allowances_total, 2, '.', '') }}</td>
+                                <td class="px-3 py-3 tabular-nums text-emerald-700">+{{ number_format((float) $it->overtime_amount + (float) $it->bonuses_amount, 2, '.', '') }}</td>
+                                <td class="px-3 py-3 font-semibold tabular-nums text-slate-900">{{ number_format($it->gross_salary, 2, '.', '') }}</td>
+                                <td class="px-3 py-3 tabular-nums text-rose-700">-{{ number_format((float) $it->social_insurance + (float) $it->income_tax, 2, '.', '') }}</td>
                                 <td class="px-3 py-3 tabular-nums text-rose-700">
-                                    -{{ number_format((float) $it->absence_deduction + (float) $it->late_deduction, 2) }}
+                                    -{{ number_format((float) $it->absence_deduction + (float) $it->late_deduction, 2, '.', '') }}
                                     @if ($it->absence_days > 0 || $it->late_minutes > 0)
                                         <div class="text-[10px] text-slate-400">{{ $it->absence_days }}د غياب · {{ $it->late_minutes }}ق</div>
                                     @endif
                                 </td>
-                                <td class="px-3 py-3 tabular-nums text-rose-700">-{{ number_format($it->advances_deduction, 2) }}</td>
-                                <td class="px-3 py-3 tabular-nums text-rose-700">-{{ number_format($it->telecom_deduction ?? 0, 2) }}</td>
-                                <td class="px-3 py-3 tabular-nums text-amber-800">-{{ number_format($it->fuel_deduction ?? 0, 2) }}</td>
-                                <td class="px-3 py-3 tabular-nums text-sky-700">-{{ number_format($it->lab_deduction ?? 0, 2) }}</td>
-                                <td class="px-3 py-3 tabular-nums text-rose-700">-{{ number_format($it->other_deductions, 2) }}</td>
-                                <td class="px-3 py-3 text-sm font-bold tabular-nums text-emerald-800">{{ number_format($it->net_salary, 2) }}</td>
+                                <td class="px-3 py-3 tabular-nums text-rose-700">-{{ number_format($it->advances_deduction, 2, '.', '') }}</td>
+                                <td class="px-3 py-3 tabular-nums text-rose-700">-{{ number_format($it->telecom_deduction ?? 0, 2, '.', '') }}</td>
+                                <td class="px-3 py-3 tabular-nums text-amber-800">-{{ number_format($it->fuel_deduction ?? 0, 2, '.', '') }}</td>
+                                <td class="px-3 py-3 tabular-nums text-sky-700">-{{ number_format($it->lab_deduction ?? 0, 2, '.', '') }}</td>
+                                <td class="px-3 py-3 tabular-nums text-rose-700">-{{ number_format($it->other_deductions, 2, '.', '') }}</td>
+                                <td class="px-3 py-3 text-sm font-bold tabular-nums text-emerald-800">{{ number_format($it->net_salary, 2, '.', '') }}</td>
                                 <td class="whitespace-nowrap px-3 py-3 text-end print:hidden">
                                     @if ($activeRun->status === 'draft')
                                         <button type="button" @click="openEditItem(@js($itemPayload))"
@@ -296,7 +296,7 @@
                 <div class="space-y-4 p-6">
                     <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center">
                         <div class="text-xs text-emerald-700">{{ __('إجمالي صافي الرواتب للصرف') }}</div>
-                        <div class="mt-1 text-2xl font-bold text-emerald-800 tabular-nums">{{ number_format($activeRun->total_net, 2) }} {{ $activeRun->currency }}</div>
+                        <div class="mt-1 text-2xl font-bold text-emerald-800 tabular-nums">{{ number_format($activeRun->total_net, 2, '.', '') }} {{ $activeRun->currency }}</div>
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-slate-700">{{ __('ترحيل المصروف تلقائياً لدفتر الخزنة (اختياري)') }}</label>

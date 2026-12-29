@@ -35,9 +35,11 @@ class TreasuryController extends Controller
             ->when($activeSheet, fn ($q) => $q->where('sheet_id', $activeSheet->id))
             ->when($request->filled('date_from'), fn ($q) => $q->whereDate('entry_date', '>=', $request->query('date_from')))
             ->when($request->filled('date_to'), fn ($q) => $q->whereDate('entry_date', '<=', $request->query('date_to')))
+            ->when($request->filled('routing'), fn ($q) => $q->where('routing', $request->query('routing')))
             ->when($request->filled('sector'), fn ($q) => $q->where('sector', $request->query('sector')))
             ->when($request->filled('management'), fn ($q) => $q->where('management', $request->query('management')))
             ->when($request->filled('department'), fn ($q) => $q->where('department', $request->query('department')))
+            ->when($request->filled('expense_item'), fn ($q) => $q->where('expense_item', $request->query('expense_item')))
             ->when(in_array($request->query('invoice_status'), [TreasuryLine::INVOICE_APPROVED, TreasuryLine::INVOICE_UNAPPROVED], true), fn ($q) => $q->where('invoice_status', $request->query('invoice_status')))
             ->when($request->filled('nubar_party_id'), fn ($q) => $q->where('nubar_party_id', $request->query('nubar_party_id')))
             ->when($request->filled('client_party_id'), fn ($q) => $q->where('client_party_id', $request->query('client_party_id')))
@@ -46,24 +48,30 @@ class TreasuryController extends Controller
             ->when($request->filled('q'), function ($q) use ($request) {
                 $term = '%' . addcslashes(trim((string) $request->query('q')), '%_\\') . '%';
                 $q->where(function ($w) use ($term) {
-                    $w->where('sector', 'like', $term)
+                    $w->where('routing', 'like', $term)
+                        ->orWhere('statement', 'like', $term)
+                        ->orWhere('sector', 'like', $term)
                         ->orWhere('management', 'like', $term)
                         ->orWhere('department', 'like', $term)
+                        ->orWhere('expense_item', 'like', $term)
                         ->orWhere('responsible_name', 'like', $term)
                         ->orWhere('executor_name', 'like', $term)
                         ->orWhere('receiver_name', 'like', $term)
+                        ->orWhere('extra_details', 'like', $term)
                         ->orWhere('document_number', 'like', $term)
                         ->orWhere('notes', 'like', $term);
                 });
             });
 
         $totalsRow = (clone $baseQuery)
-            ->selectRaw('COALESCE(SUM(incoming_amount), 0) as total_in, COALESCE(SUM(outgoing_amount), 0) as total_out, COUNT(*) as total_count')
+            ->selectRaw('COALESCE(SUM(incoming_amount), 0) as total_in, COALESCE(SUM(outgoing_amount), 0) as total_out, COALESCE(SUM(approved_amount), 0) as total_approved, COALESCE(SUM(unapproved_amount), 0) as total_unapproved, COUNT(*) as total_count')
             ->first();
 
         $opening = $activeSheet ? (float) $activeSheet->opening_balance : 0.0;
         $totalIn = (float) ($totalsRow->total_in ?? 0);
         $totalOut = (float) ($totalsRow->total_out ?? 0);
+        $totalApprovedAmount = (float) ($totalsRow->total_approved ?? 0);
+        $totalUnapprovedAmount = (float) ($totalsRow->total_unapproved ?? 0);
         $netBalance = $opening + $totalIn - $totalOut;
 
         $lines = $baseQuery->orderBy('entry_date')->orderBy('id')->paginate(50)->withQueryString();
@@ -142,27 +150,51 @@ class TreasuryController extends Controller
             ->sort()
             ->values();
 
+        $routings = TreasuryOption::active()
+            ->where('category', 'routing')
+            ->pluck('label')
+            ->merge(TreasuryLine::query()->whereNotNull('routing')->where('routing', '!=', '')->distinct()->pluck('routing'))
+            ->map(fn ($s) => trim((string) $s))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        $expenseItems = TreasuryOption::active()
+            ->where('category', 'expense_item')
+            ->pluck('label')
+            ->merge(TreasuryLine::query()->whereNotNull('expense_item')->where('expense_item', '!=', '')->distinct()->pluck('expense_item'))
+            ->map(fn ($s) => trim((string) $s))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
         $openCustodiesTotal = $activeSheet
             ? (float) TreasuryCustody::where('source_sheet_id', $activeSheet->id)->where('remaining_amount', '>', 0)->sum('remaining_amount')
             : 0.0;
 
         return view('treasury.index', [
-            'sheets'             => $sheets,
-            'mainSheets'         => $sheets->where('sheet_type', '!=', TreasurySheet::TYPE_SUB)->values(),
-            'users'              => User::where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'activeSheet'        => $activeSheet,
-            'lines'              => $lines,
-            'options'            => $validator->activeOptionsByCategory(),
-            'sectors'            => $sectors,
-            'managements'        => $managements,
-            'departments'        => $departments,
-            'invoiceStats'       => $invoiceStats,
-            'totalIn'            => $totalIn,
-            'totalOut'           => $totalOut,
-            'openingBalance'     => $opening,
-            'netBalance'         => $netBalance,
-            'openCustodiesTotal' => $openCustodiesTotal,
-            'allowedExtensions'  => implode(',', array_map(fn ($e) => '.' . $e, TreasuryAttachment::ALLOWED_EXTENSIONS)),
+            'sheets'                => $sheets,
+            'mainSheets'            => $sheets->where('sheet_type', '!=', TreasurySheet::TYPE_SUB)->values(),
+            'users'                 => User::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'activeSheet'           => $activeSheet,
+            'lines'                 => $lines,
+            'options'               => $validator->activeOptionsByCategory(),
+            'routings'              => $routings,
+            'sectors'               => $sectors,
+            'managements'           => $managements,
+            'departments'           => $departments,
+            'expenseItems'          => $expenseItems,
+            'invoiceStats'          => $invoiceStats,
+            'totalIn'               => $totalIn,
+            'totalOut'              => $totalOut,
+            'totalApprovedAmount'   => $totalApprovedAmount,
+            'totalUnapprovedAmount' => $totalUnapprovedAmount,
+            'openingBalance'        => $opening,
+            'netBalance'            => $netBalance,
+            'openCustodiesTotal'    => $openCustodiesTotal,
+            'allowedExtensions'     => implode(',', array_map(fn ($e) => '.' . $e, TreasuryAttachment::ALLOWED_EXTENSIONS)),
         ]);
     }
 

@@ -29,20 +29,20 @@
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('قيمة البضائع') }} ({{ $kpis['local_currency'] }})</div>
-            <div class="mt-1.5 text-lg font-bold text-indigo-700 tabular-nums" dir="ltr">{{ number_format($kpis['total_goods_local'], 0) }}</div>
+            <div class="mt-1.5 text-lg font-bold text-indigo-700 tabular-nums" dir="ltr">{{ number_format($kpis['total_goods_local'], 0, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('الشحن والجمارك والمصاريف') }}</div>
-            <div class="mt-1.5 text-lg font-bold text-amber-700 tabular-nums" dir="ltr">{{ number_format($kpis['extra_costs_local'], 0) }}</div>
+            <div class="mt-1.5 text-lg font-bold text-amber-700 tabular-nums" dir="ltr">{{ number_format($kpis['extra_costs_local'], 0, '.', '') }}</div>
             <div class="text-[10px] text-slate-400">+{{ $kpis['overhead_pct'] }}% {{ __('فوق سعر البضاعة') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('إجمالي التكلفة (Landed)') }}</div>
-            <div class="mt-1.5 text-lg font-bold text-emerald-700 tabular-nums" dir="ltr">{{ number_format($kpis['total_landed_local'], 0) }}</div>
+            <div class="mt-1.5 text-lg font-bold text-emerald-700 tabular-nums" dir="ltr">{{ number_format($kpis['total_landed_local'], 0, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('المرحل للخزنة') }}</div>
-            <div class="mt-1.5 text-lg font-bold text-slate-900 tabular-nums" dir="ltr">{{ number_format($kpis['posted_treasury'], 0) }}</div>
+            <div class="mt-1.5 text-lg font-bold text-slate-900 tabular-nums" dir="ltr">{{ number_format($kpis['posted_treasury'], 0, '.', '') }}</div>
             <div class="text-[10px] text-slate-400">{{ $kpis['suppliers_count'] }} {{ __('مورد') }}</div>
         </div>
     </div>
@@ -77,8 +77,8 @@
                                 <span class="ms-2 text-slate-400">{{ $ct->cnt }} {{ __('شحنة') }}</span>
                             </div>
                             <div class="text-end tabular-nums" dir="ltr">
-                                <span class="font-bold text-indigo-700">{{ number_format((float) $ct->sum_fx, 2) }} {{ $ct->currency }}</span>
-                                <span class="ms-2 text-[11px] text-slate-400">({{ number_format((float) $ct->sum_local, 0) }} {{ $kpis['local_currency'] }})</span>
+                                <span class="font-bold text-indigo-700">{{ number_format((float) $ct->sum_fx, 2, '.', '') }} {{ $ct->currency }}</span>
+                                <span class="ms-2 text-[11px] text-slate-400">({{ number_format((float) $ct->sum_local, 0, '.', '') }} {{ $kpis['local_currency'] }})</span>
                             </div>
                         </div>
                     @empty
@@ -96,7 +96,7 @@
                                 <span class="font-bold text-slate-900">{{ $sup->display_name }}</span>
                                 <span class="ms-2 text-[11px] text-slate-400">{{ $sup->country }} · {{ $sup->active_or_done_count }} {{ __('شحنة') }}</span>
                             </div>
-                            <span class="font-mono font-bold text-emerald-700" dir="ltr">{{ number_format((float) ($sup->landed_sum ?? 0), 0) }} {{ $kpis['local_currency'] }}</span>
+                            <span class="font-mono font-bold text-emerald-700" dir="ltr">{{ number_format((float) ($sup->landed_sum ?? 0), 0, '.', '') }} {{ $kpis['local_currency'] }}</span>
                         </div>
                     @empty
                         <p class="py-4 text-center text-slate-400">{{ __('لا توجد بيانات موردين بعد') }}</p>

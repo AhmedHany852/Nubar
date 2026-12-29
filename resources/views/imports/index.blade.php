@@ -86,7 +86,7 @@
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('إجمالي التكلفة') }} ({{ $config['local_currency'] }})</div>
-            <div class="mt-1.5 text-lg font-bold text-emerald-700 tabular-nums" dir="ltr">{{ number_format($summary['total_landed_local'], 0) }}</div>
+            <div class="mt-1.5 text-lg font-bold text-emerald-700 tabular-nums" dir="ltr">{{ number_format($summary['total_landed_local'], 0, '.', '') }}</div>
         </div>
     </div>
 
@@ -166,7 +166,7 @@
                             <span class="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 shadow-2xs">{{ $colShipments->count() }}</span>
                         </div>
                         <div class="mt-0.5 text-[11px] font-semibold text-slate-500 tabular-nums" dir="ltr">
-                            {{ number_format((float) $colShipments->sum('landed_cost_local'), 0) }} {{ $config['local_currency'] }}
+                            {{ number_format((float) $colShipments->sum('landed_cost_local'), 0, '.', '') }} {{ $config['local_currency'] }}
                         </div>
                     </div>
 
@@ -219,10 +219,10 @@
                                 @endphp
                                 <div class="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px]">
                                     <span class="font-bold text-slate-900 tabular-nums" dir="ltr">
-                                        {{ number_format($sh->goods_amount_fx, 0) }} {{ $sh->currency }}
+                                        {{ number_format($sh->goods_amount_fx, 0, '.', '') }} {{ $sh->currency }}
                                     </span>
                                     <span class="font-bold text-emerald-700 tabular-nums" dir="ltr">
-                                        {{ number_format($sh->landed_cost_local, 0) }} {{ $config['local_currency'] }}
+                                        {{ number_format($sh->landed_cost_local, 0, '.', '') }} {{ $config['local_currency'] }}
                                     </span>
                                 </div>
 
@@ -233,7 +233,7 @@
                                         </span>
                                         @if ($shPay['remaining_supplier_fx'] > 0)
                                             <span class="font-mono font-semibold text-rose-700" dir="ltr">
-                                                {{ __('باقي') }}: {{ number_format($shPay['remaining_supplier_fx'], 0) }} {{ $shPay['currency'] }}
+                                                {{ __('باقي') }}: {{ number_format($shPay['remaining_supplier_fx'], 0, '.', '') }} {{ $shPay['currency'] }}
                                             </span>
                                         @endif
                                     </div>
@@ -247,7 +247,7 @@
                                         <span class="{{ $sh->is_delayed ? 'font-bold text-rose-700' : 'text-slate-400' }}">
                                             @if ($sh->expected_arrival_date)
                                                 {{ $sh->is_delayed ? '⚠️ ' . __('تأخير وصول') : __('الوصول المتوقع') }}:
-                                                <span class="font-mono" dir="ltr">{{ $sh->expected_arrival_date->format('Y-m-d') }}</span>
+                                                <span class="font-mono" dir="ltr">{{ $sh->expected_arrival_date->format('Y/m/d') }}</span>
                                             @endif
                                         </span>
                                         <span class="flex items-center gap-2 text-slate-400">
@@ -310,7 +310,7 @@
                                     </span>
                                 </td>
                                 <td class="px-4 py-3 text-end font-mono font-semibold text-slate-800" dir="ltr">
-                                    {{ number_format($sh->goods_amount_fx, 2) }} {{ $sh->currency }}
+                                    {{ number_format($sh->goods_amount_fx, 2, '.', '') }} {{ $sh->currency }}
                                 </td>
                                 <td class="px-4 py-3">
                                     <div class="flex items-center gap-1.5">
@@ -323,14 +323,14 @@
                                         <div class="h-full rounded-full {{ $shBarColor }}" style="width: {{ $shPay['supplier_pct'] }}%"></div>
                                     </div>
                                     @if ($shPay['remaining_supplier_fx'] > 0)
-                                        <div class="mt-0.5 font-mono text-[10px] text-rose-700" dir="ltr">{{ __('باقي') }}: {{ number_format($shPay['remaining_supplier_fx'], 2) }} {{ $shPay['currency'] }}</div>
+                                        <div class="mt-0.5 font-mono text-[10px] text-rose-700" dir="ltr">{{ __('باقي') }}: {{ number_format($shPay['remaining_supplier_fx'], 2, '.', '') }} {{ $shPay['currency'] }}</div>
                                     @endif
                                 </td>
                                 <td class="px-4 py-3 text-end font-mono font-bold text-emerald-700" dir="ltr">
-                                    {{ number_format($sh->landed_cost_local, 2) }} {{ $config['local_currency'] }}
+                                    {{ number_format($sh->landed_cost_local, 2, '.', '') }} {{ $config['local_currency'] }}
                                 </td>
                                 <td class="px-4 py-3 font-mono {{ $sh->is_delayed ? 'font-bold text-rose-700' : 'text-slate-500' }}" dir="ltr">
-                                    {{ $sh->expected_arrival_date?->format('Y-m-d') ?? '—' }}
+                                    {{ $sh->expected_arrival_date?->format('Y/m/d') ?? '—' }}
                                 </td>
                             </tr>
                         @empty

@@ -66,7 +66,7 @@
                 <span class="rounded bg-white px-1.5 py-0.5 text-[11px] font-bold tabular-nums">{{ $custodyKpis['pending_count'] }}</span>
             </div>
             <div class="mt-1.5 text-xl font-bold {{ $custodyKpis['pending_count'] > 0 ? 'text-amber-900' : 'text-slate-900' }} tabular-nums">
-                {{ number_format($custodyKpis['pending_total'], 2) }}
+                {{ number_format($custodyKpis['pending_total'], 2, '.', '') }}
             </div>
         </a>
 
@@ -76,7 +76,7 @@
                 <span>{{ __('المتبقي في ذمتي') }}</span>
                 <span class="rounded bg-rose-50 px-1.5 py-0.5 text-[11px] font-bold text-rose-700 tabular-nums">{{ $custodyKpis['open_count'] }}</span>
             </div>
-            <div class="mt-1.5 text-xl font-bold text-rose-700 tabular-nums">{{ number_format($custodyKpis['remaining_total'], 2) }}</div>
+            <div class="mt-1.5 text-xl font-bold text-rose-700 tabular-nums">{{ number_format($custodyKpis['remaining_total'], 2, '.', '') }}</div>
         </a>
 
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
@@ -120,10 +120,10 @@
                     <div class="rounded-xl border border-amber-200 bg-white p-3">
                         <div class="flex items-center justify-between text-[11px]">
                             <span class="font-mono font-bold text-slate-700">{{ $pc->custody_code }}</span>
-                            <span class="text-slate-400 tabular-nums">{{ $pc->issued_date?->format('Y-m-d') }}</span>
+                            <span class="text-slate-400 tabular-nums">{{ $pc->issued_date?->format('Y/m/d') }}</span>
                         </div>
                         <div class="mt-1 truncate text-xs font-bold text-slate-900">{{ $pc->display_holder_name }}</div>
-                        <div class="mt-0.5 text-sm font-extrabold text-amber-700 tabular-nums">{{ number_format((float) $pc->issued_amount, 2) }}</div>
+                        <div class="mt-0.5 text-sm font-extrabold text-amber-700 tabular-nums">{{ number_format((float) $pc->issued_amount, 2, '.', '') }}</div>
                         <div class="mt-2 flex items-center gap-1.5">
                             <a href="{{ route('my_custodies.index', ['tab' => 'pending']) }}"
                                class="flex-1 rounded-md bg-emerald-600 px-2 py-1 text-center text-[11px] font-bold text-white hover:bg-emerald-700">
@@ -182,11 +182,11 @@
                         </div>
                         <div class="rounded-lg bg-white p-3">
                             <div class="text-slate-500">{{ __('إجمالي المنصرف') }}</div>
-                            <div class="mt-1 text-base font-bold text-sky-800 tabular-nums">{{ number_format($managedSummary['total_issued'], 2) }}</div>
+                            <div class="mt-1 text-base font-bold text-sky-800 tabular-nums">{{ number_format($managedSummary['total_issued'], 2, '.', '') }}</div>
                         </div>
                         <div class="rounded-lg bg-white p-3">
                             <div class="text-slate-500">{{ __('المتبقي تحت إشرافي') }}</div>
-                            <div class="mt-1 text-base font-bold text-rose-700 tabular-nums">{{ number_format($managedSummary['total_remaining'], 2) }}</div>
+                            <div class="mt-1 text-base font-bold text-rose-700 tabular-nums">{{ number_format($managedSummary['total_remaining'], 2, '.', '') }}</div>
                         </div>
                     </div>
                 </div>
@@ -203,7 +203,7 @@
                         @foreach ($mySubSheets as $sh)
                             <span class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
                                 🏦 {{ $sh->display_title }}
-                                <span class="font-bold text-rose-700 tabular-nums">{{ number_format($sh->my_open_balance, 2) }}</span>
+                                <span class="font-bold text-rose-700 tabular-nums">{{ number_format($sh->my_open_balance, 2, '.', '') }}</span>
                             </span>
                         @endforeach
                     </div>
@@ -222,13 +222,13 @@
                                         <span class="truncate font-semibold text-slate-900">{{ $c->display_holder_name }}</span>
                                     </div>
                                     <div class="mt-0.5 text-[11px] text-slate-500">
-                                        {{ $c->sourceSheet?->display_title }} · {{ $c->issued_date?->format('Y-m-d') }}
+                                        {{ $c->sourceSheet?->display_title }} · {{ $c->issued_date?->format('Y/m/d') }}
                                         @if ($c->purpose) · {{ $c->purpose }} @endif
                                     </div>
                                 </div>
                                 <div class="text-end shrink-0 tabular-nums">
-                                    <div class="font-bold text-rose-700">{{ number_format((float) $c->remaining_amount, 2) }}</div>
-                                    <div class="text-[10px] text-slate-400">{{ __('من') }} {{ number_format((float) $c->issued_amount, 2) }}</div>
+                                    <div class="font-bold text-rose-700">{{ number_format((float) $c->remaining_amount, 2, '.', '') }}</div>
+                                    <div class="text-[10px] text-slate-400">{{ __('من') }} {{ number_format((float) $c->issued_amount, 2, '.', '') }}</div>
                                 </div>
                             </div>
                         @endforeach
@@ -259,7 +259,7 @@
                                         <span>{{ __(\App\Models\WorkTask::STATUSES[$task->status] ?? $task->status) }}</span>
                                         @if ($task->due_date)
                                             <span class="{{ $isOverdue ? 'font-bold text-rose-600' : '' }} tabular-nums">
-                                                {{ __('موعد التسليم:') }} {{ $task->due_date->format('Y-m-d') }}
+                                                {{ __('موعد التسليم:') }} {{ $task->due_date->format('Y/m/d') }}
                                             </span>
                                         @endif
                                     </div>
@@ -295,7 +295,7 @@
                         </div>
                         <div class="flex justify-between gap-2 border-b border-slate-100 pb-1.5">
                             <dt class="text-slate-500">{{ __('تاريخ التعيين') }}</dt>
-                            <dd class="font-semibold text-slate-800 tabular-nums">{{ $hrEmployee->hire_date?->format('Y-m-d') ?? '—' }}</dd>
+                            <dd class="font-semibold text-slate-800 tabular-nums">{{ $hrEmployee->hire_date?->format('Y/m/d') ?? '—' }}</dd>
                         </div>
                         <div class="flex justify-between gap-2">
                             <dt class="text-slate-500">{{ __('رصيد الإجازات') }}</dt>
@@ -309,7 +309,7 @@
                             <div class="space-y-1.5 text-[11px]">
                                 @foreach ($myLeaves as $lv)
                                     <div class="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
-                                        <span class="tabular-nums text-slate-700">{{ $lv->start_date?->format('Y-m-d') }} ({{ (float) $lv->days_count }} {{ __('يوم') }})</span>
+                                        <span class="tabular-nums text-slate-700">{{ $lv->start_date?->format('Y/m/d') }} ({{ (float) $lv->days_count }} {{ __('يوم') }})</span>
                                         <span class="rounded px-1.5 py-0.5 font-bold {{ $lv->status === 'approved' ? 'bg-emerald-100 text-emerald-800' : ($lv->status === 'rejected' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800') }}">
                                             {{ __($lv->status) }}
                                         </span>
@@ -325,8 +325,8 @@
                             <div class="space-y-1.5 text-[11px]">
                                 @foreach ($myAdvances as $adv)
                                     <div class="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
-                                        <span class="tabular-nums text-slate-700">{{ $adv->request_date?->format('Y-m-d') }}</span>
-                                        <span class="font-bold text-slate-900 tabular-nums">{{ number_format((float) $adv->amount, 2) }}</span>
+                                        <span class="tabular-nums text-slate-700">{{ $adv->request_date?->format('Y/m/d') }}</span>
+                                        <span class="font-bold text-slate-900 tabular-nums">{{ number_format((float) $adv->amount, 2, '.', '') }}</span>
                                     </div>
                                 @endforeach
                             </div>

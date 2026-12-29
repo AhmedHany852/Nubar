@@ -26,16 +26,22 @@ class TreasuryLine extends Model
         'sheet_id',
         'custody_id',
         'entry_date',
+        'routing',
+        'statement',
         'sector',
         'management',
         'department',
+        'expense_item',
         'responsible_name',
         'executor_name',
         'receiver_name',
+        'extra_details',
         'document_number',
         'invoice_status',
         'incoming_amount',
         'outgoing_amount',
+        'approved_amount',
+        'unapproved_amount',
         'nubar_party_id',
         'nubar_party_label',
         'client_party_id',
@@ -52,9 +58,11 @@ class TreasuryLine extends Model
     protected function casts(): array
     {
         return [
-            'entry_date'      => 'date',
-            'incoming_amount' => 'decimal:2',
-            'outgoing_amount' => 'decimal:2',
+            'entry_date'        => 'date',
+            'incoming_amount'   => 'decimal:2',
+            'outgoing_amount'   => 'decimal:2',
+            'approved_amount'   => 'decimal:2',
+            'unapproved_amount' => 'decimal:2',
         ];
     }
 

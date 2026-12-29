@@ -32,7 +32,7 @@
                 <span>{{ __('إجمالي الفولدرات') }}</span>
                 <span>📁</span>
             </div>
-            <div class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($archiveStats['total_folders']) }}</div>
+            <div class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($archiveStats['total_folders'], 0, '.', '') }}</div>
             <div class="mt-1 text-[11px] text-slate-400">
                 {{ __('عام') }}: {{ $archiveStats['archive_folders'] }}@if ($canTreasury) · {{ __('الخزنة') }}: {{ $archiveStats['treasury_folders'] }}@endif
             </div>
@@ -43,7 +43,7 @@
                 <span>{{ __('إجمالي الملفات') }}</span>
                 <span>📄</span>
             </div>
-            <div class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($archiveStats['total_files']) }}</div>
+            <div class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($archiveStats['total_files'], 0, '.', '') }}</div>
             <div class="mt-1 text-[11px] text-slate-400">
                 {{ __('عام') }}: {{ $archiveStats['archive_files'] }}@if ($canTreasury) · {{ __('الخزنة') }}: {{ $archiveStats['treasury_files'] }}@endif
             </div>
@@ -66,7 +66,7 @@
                 <span>{{ $isAdmin ? '🗑️' : '🧩' }}</span>
             </div>
             <div class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">
-                {{ $isAdmin ? number_format($archiveStats['trashed']) : $fileTypes->count() }}
+                {{ $isAdmin ? number_format($archiveStats['trashed'], 0, '.', '') : $fileTypes->count() }}
             </div>
             <div class="mt-1 text-[11px] text-slate-400">
                 {{ $isAdmin ? __('عناصر قابلة للاسترجاع') : __('صيغ مختلفة في الأرشيف') }}

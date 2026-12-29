@@ -138,8 +138,8 @@
                             </td>
                             <td class="px-4 py-3 font-semibold">{{ $qt->account?->display_name ?? '—' }}</td>
                             <td class="px-4 py-3">{{ $qt->deal?->title ?? '—' }}</td>
-                            <td class="px-4 py-3 font-mono" dir="ltr">{{ $qt->quote_date?->format('Y-m-d') }}</td>
-                            <td class="px-4 py-3 font-bold tabular-nums">{{ number_format($qt->total_amount, 2) }} {{ $qt->currency }}</td>
+                            <td class="px-4 py-3 font-mono" dir="ltr">{{ $qt->quote_date?->format('Y/m/d') }}</td>
+                            <td class="px-4 py-3 font-bold tabular-nums">{{ number_format($qt->total_amount, 2, '.', '') }} {{ $qt->currency }}</td>
                             <td class="px-4 py-3">
                                 <span class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold {{ $stBadge }}">
                                     {{ __(\App\Models\CrmQuote::STATUSES[$qt->status] ?? $qt->status) }}

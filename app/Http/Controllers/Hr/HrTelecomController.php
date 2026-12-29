@@ -713,7 +713,7 @@ class HrTelecomController extends Controller
                 null,
                 __(
                     'مجموع مبالغ الأقساط يجب أن يساوي المبلغ الإجمالي (:total)',
-                    ['total' => number_format($targetTotal, 2)]
+                    ['total' => number_format($targetTotal, 2, '.', '')]
                 ),
             ];
         }

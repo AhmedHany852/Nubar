@@ -281,15 +281,15 @@
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ $isTotal ? __('إجمالي شحنات الشهر') : __('إجمالي فواتير الشهر') }}</div>
-            <div class="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($summary['total_bills'], 2) }}</div>
+            <div class="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($summary['total_bills'], 2, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('تتحمله الشركة') }}</div>
-            <div class="mt-1.5 text-2xl font-bold text-emerald-700 tabular-nums">{{ number_format($summary['company_share'], 2) }}</div>
+            <div class="mt-1.5 text-2xl font-bold text-emerald-700 tabular-nums">{{ number_format($summary['company_share'], 2, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('المخصوم من المرتبات') }}</div>
-            <div class="mt-1.5 text-2xl font-bold text-rose-700 tabular-nums">{{ number_format($summary['employee_deduction'], 2) }}</div>
+            <div class="mt-1.5 text-2xl font-bold text-rose-700 tabular-nums">{{ number_format($summary['employee_deduction'], 2, '.', '') }}</div>
         </div>
     </div>
 
@@ -399,11 +399,11 @@
                                         <div class="text-[10px] text-slate-400">{{ __(\App\Models\HrEmployeeMobileLine::CARRIERS[$line->carrier] ?? $line->carrier) }}</div>
                                         @if ($lineBillsCount > 0)
                                             <div class="mt-0.5 text-[10px] font-semibold text-sky-700 tabular-nums">
-                                                {{ __('مسجل هذا الشهر') }}: {{ $lineBillsCount }} · {{ number_format($lineBillsSum, 2) }}
+                                                {{ __('مسجل هذا الشهر') }}: {{ $lineBillsCount }} · {{ number_format($lineBillsSum, 2, '.', '') }}
                                             </div>
                                             @if ($lastBill)
                                                 <div class="text-[10px] text-slate-500 tabular-nums">
-                                                    {{ __('آخر سعر') }}: <strong class="text-slate-700">{{ number_format($lastBill->bill_amount, 2) }}</strong> ({{ $lastBill->bill_date?->format('m/d') }})
+                                                    {{ __('آخر سعر') }}: <strong class="text-slate-700">{{ number_format($lastBill->bill_amount, 2, '.', '') }}</strong> ({{ $lastBill->bill_date?->format('m/d') }})
                                                 </div>
                                             @endif
                                         @endif
@@ -539,9 +539,9 @@
                             </td>
                             <td class="px-4 py-3 tabular-nums">
                                 @if ($line->deduction_mode === 'percentage')
-                                    {{ number_format($line->plan_limit, 1) }}% {{ __('موظف') }}
+                                    {{ number_format($line->plan_limit, 1, '.', '') }}% {{ __('موظف') }}
                                 @elseif (in_array($line->deduction_mode, ['excess', 'fixed_employee'], true))
-                                    {{ number_format($line->plan_limit, 2) }}
+                                    {{ number_format($line->plan_limit, 2, '.', '') }}
                                 @else
                                     —
                                 @endif
@@ -622,7 +622,7 @@
                             ];
                         @endphp
                         <tr class="hover:bg-slate-50/70">
-                            <td class="px-4 py-3 font-mono text-[11px] text-slate-500" dir="ltr">{{ $b->bill_date?->format('Y-m-d') }}</td>
+                            <td class="px-4 py-3 font-mono text-[11px] text-slate-500" dir="ltr">{{ $b->bill_date?->format('Y/m/d') }}</td>
                             <td class="px-4 py-3 font-semibold text-slate-900">{{ $b->employee?->display_name }}</td>
                             <td class="px-4 py-3 font-mono" dir="ltr">{{ $b->mobile_number }}</td>
                             <td class="px-4 py-3">{{ __(\App\Models\HrEmployeeMobileLine::CARRIERS[$b->carrier] ?? $b->carrier) }}</td>
@@ -636,10 +636,10 @@
                                     —
                                 @endif
                             </td>
-                            <td class="px-4 py-3 font-semibold tabular-nums">{{ number_format($b->bill_amount, 2) }}</td>
-                            <td class="px-4 py-3 tabular-nums text-emerald-700">{{ number_format($b->company_share, 2) }}</td>
+                            <td class="px-4 py-3 font-semibold tabular-nums">{{ number_format($b->bill_amount, 2, '.', '') }}</td>
+                            <td class="px-4 py-3 tabular-nums text-emerald-700">{{ number_format($b->company_share, 2, '.', '') }}</td>
                             <td class="px-4 py-3 font-bold tabular-nums {{ (float) $b->employee_deduction > 0 ? 'text-rose-700' : 'text-slate-400' }}">
-                                {{ (float) $b->employee_deduction > 0 ? '-' . number_format($b->employee_deduction, 2) : '0.00' }}
+                                {{ (float) $b->employee_deduction > 0 ? '-' . number_format($b->employee_deduction, 2, '.', '') : '0.00' }}
                             </td>
                             <td class="px-4 py-3">
                                 <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $b->status === 'settled' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700' }}">

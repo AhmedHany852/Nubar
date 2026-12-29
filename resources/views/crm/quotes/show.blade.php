@@ -71,9 +71,9 @@
             </div>
             <div>
                 <span class="text-slate-400">{{ __('تاريخ الإصدار') }}:</span>
-                <div class="mt-1 font-mono font-semibold" dir="ltr">{{ $quote->quote_date?->format('Y-m-d') }}</div>
+                <div class="mt-1 font-mono font-semibold" dir="ltr">{{ $quote->quote_date?->format('Y/m/d') }}</div>
                 @if ($quote->valid_until)
-                    <div class="text-slate-500">{{ __('صالح حتى') }}: <span class="font-mono" dir="ltr">{{ $quote->valid_until->format('Y-m-d') }}</span></div>
+                    <div class="text-slate-500">{{ __('صالح حتى') }}: <span class="font-mono" dir="ltr">{{ $quote->valid_until->format('Y/m/d') }}</span></div>
                 @endif
             </div>
             <div>
@@ -103,11 +103,11 @@
                         <tr>
                             <td class="px-3 py-2.5 text-slate-400">{{ $idx + 1 }}</td>
                             <td class="px-3 py-2.5 font-semibold text-slate-900">{{ $it->item_name }}</td>
-                            <td class="px-3 py-2.5 tabular-nums">{{ number_format($it->qty, 2) }}</td>
-                            <td class="px-3 py-2.5 tabular-nums">{{ number_format($it->unit_price, 2) }}</td>
-                            <td class="px-3 py-2.5 tabular-nums">{{ number_format($it->discount_pct, 1) }}%</td>
-                            <td class="px-3 py-2.5 tabular-nums">{{ number_format($it->tax_pct, 1) }}%</td>
-                            <td class="px-3 py-2.5 text-end font-bold tabular-nums">{{ number_format($it->line_total, 2) }}</td>
+                            <td class="px-3 py-2.5 tabular-nums">{{ number_format($it->qty, 2, '.', '') }}</td>
+                            <td class="px-3 py-2.5 tabular-nums">{{ number_format($it->unit_price, 2, '.', '') }}</td>
+                            <td class="px-3 py-2.5 tabular-nums">{{ number_format($it->discount_pct, 1, '.', '') }}%</td>
+                            <td class="px-3 py-2.5 tabular-nums">{{ number_format($it->tax_pct, 1, '.', '') }}%</td>
+                            <td class="px-3 py-2.5 text-end font-bold tabular-nums">{{ number_format($it->line_total, 2, '.', '') }}</td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -122,14 +122,14 @@
                 @endif
             </div>
             <div class="w-full max-w-xs space-y-2 text-xs">
-                <div class="flex justify-between"><span>{{ __('الإجمالي الفرعي') }}</span><span class="tabular-nums">{{ number_format($quote->subtotal, 2) }}</span></div>
-                <div class="flex justify-between"><span>{{ __('الضريبة') }}</span><span class="tabular-nums">{{ number_format($quote->tax_amount, 2) }}</span></div>
+                <div class="flex justify-between"><span>{{ __('الإجمالي الفرعي') }}</span><span class="tabular-nums">{{ number_format($quote->subtotal, 2, '.', '') }}</span></div>
+                <div class="flex justify-between"><span>{{ __('الضريبة') }}</span><span class="tabular-nums">{{ number_format($quote->tax_amount, 2, '.', '') }}</span></div>
                 @if ((float) $quote->discount_amount > 0)
-                    <div class="flex justify-between text-rose-700"><span>{{ __('خصم إضافي') }}</span><span class="tabular-nums">-{{ number_format($quote->discount_amount, 2) }}</span></div>
+                    <div class="flex justify-between text-rose-700"><span>{{ __('خصم إضافي') }}</span><span class="tabular-nums">-{{ number_format($quote->discount_amount, 2, '.', '') }}</span></div>
                 @endif
                 <div class="flex justify-between rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white">
                     <span>{{ __('الإجمالي النهائي') }}</span>
-                    <span class="tabular-nums" dir="ltr">{{ number_format($quote->total_amount, 2) }} {{ $quote->currency }}</span>
+                    <span class="tabular-nums" dir="ltr">{{ number_format($quote->total_amount, 2, '.', '') }} {{ $quote->currency }}</span>
                 </div>
             </div>
         </div>

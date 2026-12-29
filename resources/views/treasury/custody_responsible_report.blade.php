@@ -49,7 +49,7 @@
                 @endif
             </div>
             <div class="text-end text-xs text-slate-500 tabular-nums">
-                {{ __('تاريخ التقرير:') }} {{ now()->format('Y-m-d H:i') }}
+                {{ __('تاريخ التقرير:') }} {{ now()->format('Y/m/d H:i') }}
             </div>
         </div>
     </div>
@@ -126,15 +126,15 @@
                 <span>{{ __('إجمالي العُهد المنصرفة') }}</span>
                 <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-700 tabular-nums">{{ $kpis['count'] }}</span>
             </div>
-            <div class="mt-1.5 text-xl font-bold text-slate-900 tabular-nums">{{ number_format($kpis['total_issued'], 2) }}</div>
+            <div class="mt-1.5 text-xl font-bold text-slate-900 tabular-nums">{{ number_format($kpis['total_issued'], 2, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
             <div class="text-xs font-medium text-slate-500">{{ __('المُسوّى بفواتير / مصروف') }}</div>
-            <div class="mt-1.5 text-xl font-bold text-emerald-700 tabular-nums">{{ number_format($kpis['total_expenses'], 2) }}</div>
+            <div class="mt-1.5 text-xl font-bold text-emerald-700 tabular-nums">{{ number_format($kpis['total_expenses'], 2, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
             <div class="text-xs font-medium text-slate-500">{{ __('المردود نقداً للخزنة') }}</div>
-            <div class="mt-1.5 text-xl font-bold text-sky-700 tabular-nums">{{ number_format($kpis['total_returned'], 2) }}</div>
+            <div class="mt-1.5 text-xl font-bold text-sky-700 tabular-nums">{{ number_format($kpis['total_returned'], 2, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
             <div class="flex items-center justify-between text-xs font-medium text-slate-500">
@@ -142,7 +142,7 @@
                 <span class="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-800 tabular-nums">{{ $kpis['open_count'] }} {{ __('مفتوحة') }}</span>
             </div>
             <div class="mt-1.5 text-xl font-bold tabular-nums {{ $kpis['total_remaining'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}">
-                {{ number_format($kpis['total_remaining'], 2) }}
+                {{ number_format($kpis['total_remaining'], 2, '.', '') }}
             </div>
         </div>
     </div>
@@ -171,9 +171,9 @@
                                 <span class="font-bold {{ $row->open > 0 ? 'text-amber-700' : 'text-slate-400' }}">{{ $row->open }}</span>
                                 <span class="text-slate-400">/ {{ $row->count }}</span>
                             </td>
-                            <td class="px-4 py-2.5 text-end font-semibold text-slate-800 tabular-nums">{{ number_format($row->issued, 2) }}</td>
-                            <td class="px-4 py-2.5 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format($row->settled, 2) }}</td>
-                            <td class="px-4 py-2.5 text-end font-bold tabular-nums {{ $row->remaining > 0 ? 'text-rose-700' : 'text-emerald-700' }}">{{ number_format($row->remaining, 2) }}</td>
+                            <td class="px-4 py-2.5 text-end font-semibold text-slate-800 tabular-nums">{{ number_format($row->issued, 2, '.', '') }}</td>
+                            <td class="px-4 py-2.5 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format($row->settled, 2, '.', '') }}</td>
+                            <td class="px-4 py-2.5 text-end font-bold tabular-nums {{ $row->remaining > 0 ? 'text-rose-700' : 'text-emerald-700' }}">{{ number_format($row->remaining, 2, '.', '') }}</td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -205,7 +205,7 @@
                     <tr class="align-top hover:bg-slate-50/70">
                         <td class="whitespace-nowrap px-3 py-2.5 tabular-nums">
                             <div class="font-mono font-bold text-slate-900">{{ $c->custody_code }}</div>
-                            <div class="text-[11px] text-slate-400">{{ $c->issued_date?->format('Y-m-d') }}</div>
+                            <div class="text-[11px] text-slate-400">{{ $c->issued_date?->format('Y/m/d') }}</div>
                         </td>
                         <td class="px-3 py-2.5">
                             <div class="font-bold text-slate-900">{{ $c->display_holder_name }}</div>
@@ -224,20 +224,20 @@
                                     @foreach ($c->settlements as $s)
                                         <div class="flex items-center justify-between gap-2">
                                             <span class="truncate">
-                                                • {{ $s->settlement_date?->format('Y-m-d') }} — {{ __(\App\Models\TreasuryCustodySettlement::TYPES[$s->settlement_type] ?? $s->settlement_type) }}
+                                                • {{ $s->settlement_date?->format('Y/m/d') }} — {{ __(\App\Models\TreasuryCustodySettlement::TYPES[$s->settlement_type] ?? $s->settlement_type) }}
                                                 @if ($s->description) ({{ $s->description }}) @endif
                                             </span>
-                                            <span class="shrink-0 font-bold text-emerald-700 tabular-nums">{{ number_format((float) $s->amount, 2) }}</span>
+                                            <span class="shrink-0 font-bold text-emerald-700 tabular-nums">{{ number_format((float) $s->amount, 2, '.', '') }}</span>
                                         </div>
                                     @endforeach
                                 </div>
                             @endif
                         </td>
-                        <td class="whitespace-nowrap px-3 py-2.5 text-end font-semibold text-slate-900 tabular-nums">{{ number_format((float) $c->issued_amount, 2) }}</td>
-                        <td class="whitespace-nowrap px-3 py-2.5 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format((float) $c->settled_expenses_amount, 2) }}</td>
-                        <td class="whitespace-nowrap px-3 py-2.5 text-end font-semibold text-sky-700 tabular-nums">{{ number_format((float) $c->returned_cash_amount, 2) }}</td>
+                        <td class="whitespace-nowrap px-3 py-2.5 text-end font-semibold text-slate-900 tabular-nums">{{ number_format((float) $c->issued_amount, 2, '.', '') }}</td>
+                        <td class="whitespace-nowrap px-3 py-2.5 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format((float) $c->settled_expenses_amount, 2, '.', '') }}</td>
+                        <td class="whitespace-nowrap px-3 py-2.5 text-end font-semibold text-sky-700 tabular-nums">{{ number_format((float) $c->returned_cash_amount, 2, '.', '') }}</td>
                         <td class="whitespace-nowrap px-3 py-2.5 text-end font-bold tabular-nums {{ (float) $c->remaining_amount > 0 ? 'text-rose-700' : 'text-emerald-700' }}">
-                            {{ number_format((float) $c->remaining_amount, 2) }}
+                            {{ number_format((float) $c->remaining_amount, 2, '.', '') }}
                         </td>
                         <td class="whitespace-nowrap px-3 py-2.5 text-center">
                             @if ($c->status === 'settled')
@@ -261,10 +261,10 @@
                 <tfoot class="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-900">
                     <tr>
                         <td colspan="4" class="px-3 py-2.5 text-start">{{ __('الإجمالي') }}</td>
-                        <td class="whitespace-nowrap px-3 py-2.5 text-end tabular-nums">{{ number_format($kpis['total_issued'], 2) }}</td>
-                        <td class="whitespace-nowrap px-3 py-2.5 text-end text-emerald-700 tabular-nums">{{ number_format($kpis['total_expenses'], 2) }}</td>
-                        <td class="whitespace-nowrap px-3 py-2.5 text-end text-sky-700 tabular-nums">{{ number_format($kpis['total_returned'], 2) }}</td>
-                        <td class="whitespace-nowrap px-3 py-2.5 text-end tabular-nums {{ $kpis['total_remaining'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}">{{ number_format($kpis['total_remaining'], 2) }}</td>
+                        <td class="whitespace-nowrap px-3 py-2.5 text-end tabular-nums">{{ number_format($kpis['total_issued'], 2, '.', '') }}</td>
+                        <td class="whitespace-nowrap px-3 py-2.5 text-end text-emerald-700 tabular-nums">{{ number_format($kpis['total_expenses'], 2, '.', '') }}</td>
+                        <td class="whitespace-nowrap px-3 py-2.5 text-end text-sky-700 tabular-nums">{{ number_format($kpis['total_returned'], 2, '.', '') }}</td>
+                        <td class="whitespace-nowrap px-3 py-2.5 text-end tabular-nums {{ $kpis['total_remaining'] > 0 ? 'text-rose-700' : 'text-emerald-700' }}">{{ number_format($kpis['total_remaining'], 2, '.', '') }}</td>
                         <td></td>
                     </tr>
                 </tfoot>

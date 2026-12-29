@@ -90,7 +90,7 @@
                 @if ($file->folder)
                     📁 <a href="{{ route('folders.show', $file->folder) }}" class="hover:underline">{{ $file->folder->display_name }}</a> ·
                 @endif
-                {{ $file->size_for_humans }} · {{ $file->created_at->format('Y-m-d') }}
+                {{ $file->size_for_humans }} · {{ $file->created_at->format('Y/m/d') }}
                 @if (!empty($entry['pages']))
                     · {{ __('صفحات PDF:') }} {{ implode(', ', array_slice($entry['pages'], 0, 8)) }}
                 @endif

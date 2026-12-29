@@ -15,9 +15,11 @@ class TreasuryOption extends Model
         'client_party'   => 'جهة صرف/استلام العميل',
         'account_name'   => 'اسم الحساب',
         'payment_method' => 'طريقة الدفع',
+        'routing'        => 'التوجيه',
         'sector'         => 'القطاع',
         'management'     => 'الإدارة',
         'department'     => 'القسم',
+        'expense_item'   => 'البند',
     ];
 
     public const REQUIRED_LIST_CATEGORIES = [

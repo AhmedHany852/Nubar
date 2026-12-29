@@ -229,19 +229,19 @@
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('سلف هذا الشهر') }}</div>
-            <div class="mt-1.5 text-2xl font-bold text-rose-700 tabular-nums">{{ number_format($summary['month_advances'], 2) }}</div>
+            <div class="mt-1.5 text-2xl font-bold text-rose-700 tabular-nums">{{ number_format($summary['month_advances'], 2, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('إجمالي تحاليل الشهر') }}</div>
-            <div class="mt-1.5 text-2xl font-bold text-sky-700 tabular-nums">{{ number_format($summary['month_labs_total'] ?? 0, 2) }}</div>
+            <div class="mt-1.5 text-2xl font-bold text-sky-700 tabular-nums">{{ number_format($summary['month_labs_total'] ?? 0, 2, '.', '') }}</div>
             <div class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-semibold tabular-nums">
-                <span class="text-emerald-700">{{ __('شركة') }}: {{ number_format($summary['month_labs_company'] ?? 0, 2) }}</span>
-                <span class="text-rose-700">{{ __('موظف') }}: {{ number_format($summary['month_labs'] ?? 0, 2) }}</span>
+                <span class="text-emerald-700">{{ __('شركة') }}: {{ number_format($summary['month_labs_company'] ?? 0, 2, '.', '') }}</span>
+                <span class="text-rose-700">{{ __('موظف') }}: {{ number_format($summary['month_labs'] ?? 0, 2, '.', '') }}</span>
             </div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('مكافآت هذا الشهر') }}</div>
-            <div class="mt-1.5 text-2xl font-bold text-indigo-700 tabular-nums">{{ number_format($summary['month_bonuses'], 2) }}</div>
+            <div class="mt-1.5 text-2xl font-bold text-indigo-700 tabular-nums">{{ number_format($summary['month_bonuses'], 2, '.', '') }}</div>
         </div>
     </div>
 
@@ -268,7 +268,7 @@
                                 </span>
                             </div>
                             <div class="mt-0.5 text-[11px] text-slate-500" dir="ltr">
-                                {{ $lv->start_date?->format('Y-m-d') }} → {{ $lv->end_date?->format('Y-m-d') }} ({{ $lv->days_count }} {{ __('يوم') }})
+                                {{ $lv->start_date?->format('Y/m/d') }} → {{ $lv->end_date?->format('Y/m/d') }} ({{ $lv->days_count }} {{ __('يوم') }})
                             </div>
                             @if ($lv->reason)
                                 <div class="mt-0.5 text-[11px] text-slate-400">{{ $lv->reason }}</div>
@@ -378,7 +378,7 @@
                                     {{ __(\App\Models\HrAdvance::TYPES[$adv->type] ?? $adv->type) }}
                                 </span>
                                 @if ($adv->type === 'lab_test' && ($adv->deduction_mode ?? 'full') === 'percentage')
-                                    <span class="ms-1 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">{{ number_format($adv->split_value, 0) }}% {{ __('موظف') }}</span>
+                                    <span class="ms-1 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">{{ number_format($adv->split_value, 0, '.', '') }}% {{ __('موظف') }}</span>
                                 @elseif ($adv->type === 'lab_test' && $compShare > 0 && (float) $adv->amount <= 0)
                                     <span class="ms-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">{{ __('لا يُخصم (شركة)') }}</span>
                                 @elseif ($adv->type === 'lab_test' && $compShare > 0)
@@ -391,9 +391,9 @@
                             <div class="mt-0.5 text-[11px] text-slate-400">
                                 {{ __('شهر الراتب') }}: <span class="font-mono" dir="ltr">{{ $adv->payroll_month }}</span>
                                 @if ($adv->type === 'lab_test')
-                                    · {{ __('الإجمالي') }}: {{ number_format($totalCost, 2) }}
+                                    · {{ __('الإجمالي') }}: {{ number_format($totalCost, 2, '.', '') }}
                                     @if ($compShare > 0)
-                                        ({{ __('شركة') }}: {{ number_format($compShare, 2) }})
+                                        ({{ __('شركة') }}: {{ number_format($compShare, 2, '.', '') }})
                                     @endif
                                 @endif
                                 · <span class="font-medium text-slate-600">{{ $adv->reason ?: '—' }}</span>
@@ -402,10 +402,10 @@
                         <div class="flex items-center gap-3">
                             <div class="text-end tabular-nums">
                                 @if ($adv->type === 'lab_test' && (float) $adv->amount <= 0 && $compShare > 0)
-                                    <div class="font-bold text-emerald-700">{{ __('شركة') }} {{ number_format($compShare, 2) }}</div>
+                                    <div class="font-bold text-emerald-700">{{ __('شركة') }} {{ number_format($compShare, 2, '.', '') }}</div>
                                 @else
                                     <div class="font-bold {{ $adv->type === 'bonus' ? 'text-emerald-700' : 'text-rose-700' }}">
-                                        {{ $adv->type === 'bonus' ? '+' : '-' }}{{ number_format($adv->amount, 2) }}
+                                        {{ $adv->type === 'bonus' ? '+' : '-' }}{{ number_format($adv->amount, 2, '.', '') }}
                                     </div>
                                 @endif
                                 <div class="text-[10px] text-slate-400">{{ __(\App\Models\HrAdvance::STATUSES[$adv->status] ?? $adv->status) }}</div>

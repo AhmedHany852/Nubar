@@ -26,16 +26,22 @@ class TreasuryLineController extends Controller
             $line = TreasuryLine::create([
                 'sheet_id'             => $sheetId,
                 'entry_date'           => $data['entry_date'],
+                'routing'              => $data['routing'] ?? null,
+                'statement'            => $data['statement'] ?? null,
                 'sector'               => $data['sector'],
                 'management'           => $data['management'],
                 'department'           => $data['department'],
+                'expense_item'         => $data['expense_item'] ?? null,
                 'responsible_name'     => $data['responsible_name'],
                 'executor_name'        => $data['executor_name'],
                 'receiver_name'        => $data['receiver_name'],
+                'extra_details'        => $data['extra_details'] ?? null,
                 'document_number'      => $data['document_number'] ?? null,
                 'invoice_status'       => $data['invoice_status'] ?? TreasuryLine::INVOICE_APPROVED,
                 'incoming_amount'      => $data['incoming_amount'],
                 'outgoing_amount'      => $data['outgoing_amount'],
+                'approved_amount'      => $data['approved_amount'] ?? 0,
+                'unapproved_amount'    => $data['unapproved_amount'] ?? 0,
                 'nubar_party_id'       => $data['nubar_party_id'],
                 'nubar_party_label'    => $data['nubar_party_label'],
                 'client_party_id'      => $data['client_party_id'],
@@ -55,7 +61,7 @@ class TreasuryLineController extends Controller
         });
 
         $lookup = $validator->buildOptionLookup();
-        foreach (['sector', 'management', 'department'] as $cat) {
+        foreach (['routing', 'sector', 'management', 'department', 'expense_item'] as $cat) {
             if (filled($data[$cat] ?? null)) {
                 $validator->resolveOrCreateOption($lookup, $cat, (string) $data[$cat]);
             }
@@ -72,16 +78,22 @@ class TreasuryLineController extends Controller
         DB::transaction(function () use ($request, $line, $data) {
             $line->update([
                 'entry_date'           => $data['entry_date'],
+                'routing'              => $data['routing'] ?? null,
+                'statement'            => $data['statement'] ?? null,
                 'sector'               => $data['sector'],
                 'management'           => $data['management'],
                 'department'           => $data['department'],
+                'expense_item'         => $data['expense_item'] ?? null,
                 'responsible_name'     => $data['responsible_name'],
                 'executor_name'        => $data['executor_name'],
                 'receiver_name'        => $data['receiver_name'],
+                'extra_details'        => $data['extra_details'] ?? null,
                 'document_number'      => $data['document_number'] ?? null,
                 'invoice_status'       => $data['invoice_status'] ?? $line->invoice_status ?? TreasuryLine::INVOICE_APPROVED,
                 'incoming_amount'      => $data['incoming_amount'],
                 'outgoing_amount'      => $data['outgoing_amount'],
+                'approved_amount'      => $data['approved_amount'] ?? 0,
+                'unapproved_amount'    => $data['unapproved_amount'] ?? 0,
                 'nubar_party_id'       => $data['nubar_party_id'],
                 'nubar_party_label'    => $data['nubar_party_label'],
                 'client_party_id'      => $data['client_party_id'],
@@ -99,7 +111,7 @@ class TreasuryLineController extends Controller
         });
 
         $lookup = $validator->buildOptionLookup();
-        foreach (['sector', 'management', 'department'] as $cat) {
+        foreach (['routing', 'sector', 'management', 'department', 'expense_item'] as $cat) {
             if (filled($data[$cat] ?? null)) {
                 $validator->resolveOrCreateOption($lookup, $cat, (string) $data[$cat]);
             }
@@ -115,9 +127,13 @@ class TreasuryLineController extends Controller
             ? TreasuryLine::INVOICE_UNAPPROVED
             : TreasuryLine::INVOICE_APPROVED;
 
+        $lineAmount = (float) $line->outgoing_amount > 0 ? (float) $line->outgoing_amount : (float) $line->incoming_amount;
+
         $line->update([
-            'invoice_status' => $next,
-            'updated_by'     => $request->user()->id,
+            'invoice_status'    => $next,
+            'approved_amount'   => $next === TreasuryLine::INVOICE_APPROVED ? $lineAmount : 0,
+            'unapproved_amount' => $next === TreasuryLine::INVOICE_UNAPPROVED ? $lineAmount : 0,
+            'updated_by'        => $request->user()->id,
         ]);
 
         ActivityLog::record('treasury_line_updated', $line, ['invoice_status' => $next]);

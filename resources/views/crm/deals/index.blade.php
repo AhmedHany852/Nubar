@@ -54,15 +54,15 @@
     <div class="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('إجمالي الفرص المفتوحة') }}</div>
-            <div class="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($summary['open_pipeline'], 0) }}</div>
+            <div class="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($summary['open_pipeline'], 0, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('التوقع الموزون (Weighted)') }}</div>
-            <div class="mt-1.5 text-2xl font-bold text-indigo-700 tabular-nums">{{ number_format($summary['weighted'], 0) }}</div>
+            <div class="mt-1.5 text-2xl font-bold text-indigo-700 tabular-nums">{{ number_format($summary['weighted'], 0, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('الصفقات الفائزة (Won)') }}</div>
-            <div class="mt-1.5 text-2xl font-bold text-emerald-700 tabular-nums">{{ number_format($summary['won_revenue'], 0) }}</div>
+            <div class="mt-1.5 text-2xl font-bold text-emerald-700 tabular-nums">{{ number_format($summary['won_revenue'], 0, '.', '') }}</div>
             <div class="text-[11px] text-slate-400">{{ $summary['won_count'] }} {{ __('صفقة') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -122,7 +122,7 @@
                             <span class="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700 tabular-nums">{{ $stageDeals->count() }}</span>
                         </div>
                         <div class="mt-1 flex items-center justify-between text-[11px] text-slate-600 tabular-nums">
-                            <span class="font-bold">{{ number_format($stageSum, 0) }} {{ $crmConfig['default_currency'] }}</span>
+                            <span class="font-bold">{{ number_format($stageSum, 0, '.', '') }} {{ $crmConfig['default_currency'] }}</span>
                             <span>{{ $stage->probability }}%</span>
                         </div>
                     </div>
@@ -146,7 +146,7 @@
                                 </div>
 
                                 <div class="mt-2.5 flex items-center justify-between text-xs tabular-nums">
-                                    <span class="font-bold text-slate-900">{{ number_format($d->amount, 2) }} <span class="text-[10px] font-normal text-slate-400">{{ $d->currency }}</span></span>
+                                    <span class="font-bold text-slate-900">{{ number_format($d->amount, 2, '.', '') }} <span class="text-[10px] font-normal text-slate-400">{{ $d->currency }}</span></span>
                                     @if ($d->treasury_line_id)
                                         <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">💰 {{ __('محصلة') }}</span>
                                     @endif
@@ -194,9 +194,9 @@
                                 <td class="px-4 py-3">
                                     <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold">{{ $d->stage?->display_name }} ({{ $d->probability }}%)</span>
                                 </td>
-                                <td class="px-4 py-3 font-bold tabular-nums">{{ number_format($d->amount, 2) }}</td>
-                                <td class="px-4 py-3 text-indigo-700 tabular-nums">{{ number_format($d->weighted_amount, 2) }}</td>
-                                <td class="px-4 py-3 font-mono" dir="ltr">{{ $d->expected_close_date?->format('Y-m-d') ?? '—' }}</td>
+                                <td class="px-4 py-3 font-bold tabular-nums">{{ number_format($d->amount, 2, '.', '') }}</td>
+                                <td class="px-4 py-3 text-indigo-700 tabular-nums">{{ number_format($d->weighted_amount, 2, '.', '') }}</td>
+                                <td class="px-4 py-3 font-mono" dir="ltr">{{ $d->expected_close_date?->format('Y/m/d') ?? '—' }}</td>
                                 <td class="px-4 py-3">{{ $d->owner?->name ?? '—' }}</td>
                                 <td class="px-4 py-3 text-end">
                                     <a href="{{ route('crm.deals.show', $d) }}" class="font-semibold text-brand hover:underline">{{ __('عرض 360°') }}</a>

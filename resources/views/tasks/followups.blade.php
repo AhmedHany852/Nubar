@@ -62,7 +62,7 @@
                                 </a>
                                 <div class="mt-1 text-[11px] text-slate-500">
                                     👤 {{ $t->assignee?->name ?? '—' }} ·
-                                    <span class="font-bold text-rose-600" dir="ltr">{{ $t->due_date?->format('Y-m-d H:i') }}</span>
+                                    <span class="font-bold text-rose-600" dir="ltr">{{ $t->due_date?->format('Y/m/d H:i') }}</span>
                                     · {{ $t->progress_pct }}%
                                 </div>
                             </div>

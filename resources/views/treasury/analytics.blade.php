@@ -111,8 +111,8 @@
                 <span>{{ __('إجمالي الوارد') }}</span>
                 <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700">IN</span>
             </div>
-            <div class="mt-2 text-xl font-bold text-emerald-700 tabular-nums">{{ number_format($treasuryStats['total_in'], 2) }}</div>
-            <div class="mt-1 text-[11px] text-slate-400">{{ $currency }} · {{ __('رصيد افتتاحي') }}: {{ number_format($treasuryStats['opening_balance'], 2) }}</div>
+            <div class="mt-2 text-xl font-bold text-emerald-700 tabular-nums">{{ number_format($treasuryStats['total_in'], 2, '.', '') }}</div>
+            <div class="mt-1 text-[11px] text-slate-400">{{ $currency }} · {{ __('رصيد افتتاحي') }}: {{ number_format($treasuryStats['opening_balance'], 2, '.', '') }}</div>
         </div>
 
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -120,7 +120,7 @@
                 <span>{{ __('إجمالي الصادر') }}</span>
                 <span class="rounded bg-rose-50 px-1.5 py-0.5 text-[11px] font-bold text-rose-700">OUT</span>
             </div>
-            <div class="mt-2 text-xl font-bold text-rose-700 tabular-nums">{{ number_format($treasuryStats['total_out'], 2) }}</div>
+            <div class="mt-2 text-xl font-bold text-rose-700 tabular-nums">{{ number_format($treasuryStats['total_out'], 2, '.', '') }}</div>
             <div class="mt-1 text-[11px] text-slate-400">{{ __('نسبة الصرف للوارد') }}: <span class="font-semibold text-slate-600 tabular-nums">{{ $treasuryStats['outflow_ratio'] }}%</span></div>
         </div>
 
@@ -130,9 +130,9 @@
                 <span class="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold text-indigo-700">NET</span>
             </div>
             <div class="mt-2 text-xl font-bold tabular-nums {{ $treasuryStats['current_balance'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}">
-                {{ number_format($treasuryStats['current_balance'], 2) }}
+                {{ number_format($treasuryStats['current_balance'], 2, '.', '') }}
             </div>
-            <div class="mt-1 text-[11px] text-slate-400">{{ __('صافي حركة الفترة') }}: <span class="tabular-nums {{ $treasuryStats['net_flow'] >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">{{ number_format($treasuryStats['net_flow'], 2) }}</span></div>
+            <div class="mt-1 text-[11px] text-slate-400">{{ __('صافي حركة الفترة') }}: <span class="tabular-nums {{ $treasuryStats['net_flow'] >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">{{ number_format($treasuryStats['net_flow'], 2, '.', '') }}</span></div>
         </div>
 
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -140,8 +140,8 @@
                 <span>{{ __('قيود اليومية') }}</span>
                 <span>🧾</span>
             </div>
-            <div class="mt-2 text-xl font-bold text-slate-900 tabular-nums">{{ number_format($treasuryStats['entries_count']) }}</div>
-            <div class="mt-1 text-[11px] text-slate-400">{{ __('المرفقات') }}: {{ number_format($treasuryStats['attachments_count']) }} · {{ __('متوسط الحركة') }}: {{ number_format($treasuryStats['avg_transaction'], 0) }}</div>
+            <div class="mt-2 text-xl font-bold text-slate-900 tabular-nums">{{ number_format($treasuryStats['entries_count'], 0, '.', '') }}</div>
+            <div class="mt-1 text-[11px] text-slate-400">{{ __('المرفقات') }}: {{ number_format($treasuryStats['attachments_count'], 0, '.', '') }} · {{ __('متوسط الحركة') }}: {{ number_format($treasuryStats['avg_transaction'], 0, '.', '') }}</div>
         </div>
     </div>
 
@@ -153,19 +153,19 @@
                     <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-sm text-emerald-700">✓</span>
                     <div>
                         <h3 class="text-sm font-bold text-slate-900">{{ __('الفواتير المعتمدة') }}</h3>
-                        <p class="text-[11px] text-slate-500">{{ number_format($invoiceBreakdown['approved']['count'] ?? 0) }} {{ __('قيد') }}</p>
+                        <p class="text-[11px] text-slate-500">{{ number_format($invoiceBreakdown['approved']['count'] ?? 0, 0, '.', '') }} {{ __('قيد') }}</p>
                     </div>
                 </div>
                 <div class="text-end tabular-nums">
                     <div class="text-xs text-slate-500">{{ __('الصافي') }}</div>
                     <div class="text-base font-bold {{ ($invoiceBreakdown['approved']['net'] ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">
-                        {{ number_format($invoiceBreakdown['approved']['net'] ?? 0, 2) }} <span class="text-[11px] font-normal">{{ $currency }}</span>
+                        {{ number_format($invoiceBreakdown['approved']['net'] ?? 0, 2, '.', '') }} <span class="text-[11px] font-normal">{{ $currency }}</span>
                     </div>
                 </div>
             </div>
             <div class="mt-3 flex items-center justify-between border-t border-emerald-200/70 pt-2.5 text-xs tabular-nums">
-                <span class="text-emerald-700">{{ __('الوارد') }}: <strong>{{ number_format($invoiceBreakdown['approved']['in'] ?? 0, 2) }}</strong></span>
-                <span class="text-rose-700">{{ __('المنصرف') }}: <strong>{{ number_format($invoiceBreakdown['approved']['out'] ?? 0, 2) }}</strong></span>
+                <span class="text-emerald-700">{{ __('الوارد') }}: <strong>{{ number_format($invoiceBreakdown['approved']['in'] ?? 0, 2, '.', '') }}</strong></span>
+                <span class="text-rose-700">{{ __('المنصرف') }}: <strong>{{ number_format($invoiceBreakdown['approved']['out'] ?? 0, 2, '.', '') }}</strong></span>
             </div>
         </div>
 
@@ -175,19 +175,19 @@
                     <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-sm text-amber-800">⏳</span>
                     <div>
                         <h3 class="text-sm font-bold text-slate-900">{{ __('الفواتير غير المعتمدة') }}</h3>
-                        <p class="text-[11px] text-slate-500">{{ number_format($invoiceBreakdown['unapproved']['count'] ?? 0) }} {{ __('قيد') }}</p>
+                        <p class="text-[11px] text-slate-500">{{ number_format($invoiceBreakdown['unapproved']['count'] ?? 0, 0, '.', '') }} {{ __('قيد') }}</p>
                     </div>
                 </div>
                 <div class="text-end tabular-nums">
                     <div class="text-xs text-slate-500">{{ __('الصافي') }}</div>
                     <div class="text-base font-bold {{ ($invoiceBreakdown['unapproved']['net'] ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">
-                        {{ number_format($invoiceBreakdown['unapproved']['net'] ?? 0, 2) }} <span class="text-[11px] font-normal">{{ $currency }}</span>
+                        {{ number_format($invoiceBreakdown['unapproved']['net'] ?? 0, 2, '.', '') }} <span class="text-[11px] font-normal">{{ $currency }}</span>
                     </div>
                 </div>
             </div>
             <div class="mt-3 flex items-center justify-between border-t border-amber-200/70 pt-2.5 text-xs tabular-nums">
-                <span class="text-emerald-700">{{ __('الوارد') }}: <strong>{{ number_format($invoiceBreakdown['unapproved']['in'] ?? 0, 2) }}</strong></span>
-                <span class="text-rose-700">{{ __('المنصرف') }}: <strong>{{ number_format($invoiceBreakdown['unapproved']['out'] ?? 0, 2) }}</strong></span>
+                <span class="text-emerald-700">{{ __('الوارد') }}: <strong>{{ number_format($invoiceBreakdown['unapproved']['in'] ?? 0, 2, '.', '') }}</strong></span>
+                <span class="text-rose-700">{{ __('المنصرف') }}: <strong>{{ number_format($invoiceBreakdown['unapproved']['out'] ?? 0, 2, '.', '') }}</strong></span>
             </div>
         </div>
     </div>
@@ -296,12 +296,12 @@
                         @foreach ($sectorInvoiceMatrix as $row)
                             <tr class="hover:bg-slate-50/70">
                                 <td class="px-4 py-3 font-bold text-slate-900">{{ $row['sector'] }}</td>
-                                <td class="px-4 py-3 text-center tabular-nums text-slate-600">{{ number_format($row['count']) }}</td>
-                                <td class="px-4 py-3 text-end tabular-nums text-emerald-700">{{ number_format($row['approved_in'], 2) }}</td>
-                                <td class="px-4 py-3 text-end tabular-nums text-rose-700">{{ number_format($row['approved_out'], 2) }}</td>
-                                <td class="px-4 py-3 text-end tabular-nums text-amber-700">{{ number_format($row['unapproved_in'], 2) }}</td>
-                                <td class="px-4 py-3 text-end tabular-nums text-amber-800">{{ number_format($row['unapproved_out'], 2) }}</td>
-                                <td class="px-4 py-3 text-end font-bold tabular-nums {{ $row['net'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}">{{ number_format($row['net'], 2) }}</td>
+                                <td class="px-4 py-3 text-center tabular-nums text-slate-600">{{ number_format($row['count'], 0, '.', '') }}</td>
+                                <td class="px-4 py-3 text-end tabular-nums text-emerald-700">{{ number_format($row['approved_in'], 2, '.', '') }}</td>
+                                <td class="px-4 py-3 text-end tabular-nums text-rose-700">{{ number_format($row['approved_out'], 2, '.', '') }}</td>
+                                <td class="px-4 py-3 text-end tabular-nums text-amber-700">{{ number_format($row['unapproved_in'], 2, '.', '') }}</td>
+                                <td class="px-4 py-3 text-end tabular-nums text-amber-800">{{ number_format($row['unapproved_out'], 2, '.', '') }}</td>
+                                <td class="px-4 py-3 text-end font-bold tabular-nums {{ $row['net'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}">{{ number_format($row['net'], 2, '.', '') }}</td>
                                 <td class="px-4 py-3 text-end print:hidden">
                                     @if (auth()->user()->hasPermission('treasury.sector_report'))
                                         <a href="{{ route('treasury.sector_report', array_filter(['sector' => $row['sector'] === __('غير محدد') ? null : $row['sector'], 'sheet_id' => $sheetId, 'date_from' => $dateFrom, 'date_to' => $dateTo])) }}"
@@ -344,11 +344,11 @@
                             <tr class="hover:bg-slate-50/70">
                                 <td class="px-4 py-3 font-semibold text-slate-900">{{ $row['sheet']->display_title }}</td>
                                 <td class="px-4 py-3 text-xs text-slate-500" dir="ltr">{{ $row['sheet']->currency }}</td>
-                                <td class="px-4 py-3 tabular-nums text-slate-600">{{ number_format($row['opening'], 2) }}</td>
-                                <td class="px-4 py-3 tabular-nums font-medium text-emerald-700">{{ number_format($row['in'], 2) }}</td>
-                                <td class="px-4 py-3 tabular-nums font-medium text-rose-700">{{ number_format($row['out'], 2) }}</td>
-                                <td class="px-4 py-3 tabular-nums font-bold {{ $row['net'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}">{{ number_format($row['net'], 2) }}</td>
-                                <td class="px-4 py-3 tabular-nums text-slate-600">{{ number_format($row['count']) }}</td>
+                                <td class="px-4 py-3 tabular-nums text-slate-600">{{ number_format($row['opening'], 2, '.', '') }}</td>
+                                <td class="px-4 py-3 tabular-nums font-medium text-emerald-700">{{ number_format($row['in'], 2, '.', '') }}</td>
+                                <td class="px-4 py-3 tabular-nums font-medium text-rose-700">{{ number_format($row['out'], 2, '.', '') }}</td>
+                                <td class="px-4 py-3 tabular-nums font-bold {{ $row['net'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}">{{ number_format($row['net'], 2, '.', '') }}</td>
+                                <td class="px-4 py-3 tabular-nums text-slate-600">{{ number_format($row['count'], 0, '.', '') }}</td>
                                 <td class="px-4 py-3 text-end print:hidden">
                                     <a href="{{ route('treasury.index', ['sheet_id' => $row['sheet']->id]) }}"
                                        class="inline-flex rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100">
@@ -372,14 +372,14 @@
                     <div>
                         <div class="mb-1 flex items-center justify-between text-xs">
                             <span class="truncate font-semibold text-slate-800">{{ $item['label'] }}</span>
-                            <span class="tabular-nums text-slate-500">{{ number_format($item['volume'], 2) }}</span>
+                            <span class="tabular-nums text-slate-500">{{ number_format($item['volume'], 2, '.', '') }}</span>
                         </div>
                         <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                             <div class="h-full rounded-full btn-brand" style="width: {{ min(100, round(($item['volume'] / $maxAccountVol) * 100)) }}%"></div>
                         </div>
                         <div class="mt-1 flex justify-between text-[11px] text-slate-400 tabular-nums">
-                            <span class="text-emerald-600">+{{ number_format($item['in'], 0) }}</span>
-                            <span class="text-rose-600">-{{ number_format($item['out'], 0) }}</span>
+                            <span class="text-emerald-600">+{{ number_format($item['in'], 0, '.', '') }}</span>
+                            <span class="text-rose-600">-{{ number_format($item['out'], 0, '.', '') }}</span>
                         </div>
                     </div>
                 @empty
@@ -398,8 +398,8 @@
                             <div class="text-[11px] text-slate-400">{{ $item['count'] }} {{ __('قيد') }}</div>
                         </div>
                         <div class="text-end tabular-nums">
-                            <div class="font-bold text-slate-900">{{ number_format($item['volume'], 2) }}</div>
-                            <div class="text-[11px] {{ $item['net'] >= 0 ? 'text-emerald-600' : 'text-rose-600' }}">{{ __('صافي') }}: {{ number_format($item['net'], 0) }}</div>
+                            <div class="font-bold text-slate-900">{{ number_format($item['volume'], 2, '.', '') }}</div>
+                            <div class="text-[11px] {{ $item['net'] >= 0 ? 'text-emerald-600' : 'text-rose-600' }}">{{ __('صافي') }}: {{ number_format($item['net'], 0, '.', '') }}</div>
                         </div>
                     </div>
                 @empty
@@ -418,8 +418,8 @@
                             <div class="text-[11px] text-slate-400">{{ $item['count'] }} {{ __('قيد') }}</div>
                         </div>
                         <div class="text-end tabular-nums">
-                            <div class="font-bold text-slate-900">{{ number_format($item['volume'], 2) }}</div>
-                            <div class="text-[11px] {{ $item['net'] >= 0 ? 'text-emerald-600' : 'text-rose-600' }}">{{ __('صافي') }}: {{ number_format($item['net'], 0) }}</div>
+                            <div class="font-bold text-slate-900">{{ number_format($item['volume'], 2, '.', '') }}</div>
+                            <div class="text-[11px] {{ $item['net'] >= 0 ? 'text-emerald-600' : 'text-rose-600' }}">{{ __('صافي') }}: {{ number_format($item['net'], 0, '.', '') }}</div>
                         </div>
                     </div>
                 @empty
@@ -437,13 +437,13 @@
                             <div class="truncate font-semibold text-slate-800">
                                 {{ $line->accountOption?->display_label ?: ($line->account_name_label ?: __('قيد خزنة')) }}
                             </div>
-                            <div class="text-[11px] text-slate-400">{{ $line->entry_date?->format('Y-m-d') }} · {{ $line->sheet?->display_title }}</div>
+                            <div class="text-[11px] text-slate-400">{{ $line->entry_date?->format('Y/m/d') }} · {{ $line->sheet?->display_title }}</div>
                         </div>
                         <div class="text-end tabular-nums">
                             @if ((float) $line->incoming_amount > 0)
-                                <span class="font-bold text-emerald-700">+{{ number_format($line->incoming_amount, 2) }}</span>
+                                <span class="font-bold text-emerald-700">+{{ number_format($line->incoming_amount, 2, '.', '') }}</span>
                             @elseif ((float) $line->outgoing_amount > 0)
-                                <span class="font-bold text-rose-700">-{{ number_format($line->outgoing_amount, 2) }}</span>
+                                <span class="font-bold text-rose-700">-{{ number_format($line->outgoing_amount, 2, '.', '') }}</span>
                             @else
                                 <span class="text-slate-400">0.00</span>
                             @endif

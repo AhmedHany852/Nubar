@@ -46,8 +46,8 @@
             </div>
             <div>
                 <span class="text-slate-400">{{ __('الأجر التأميني المرجعي') }}:</span>
-                <div class="mt-0.5 font-semibold text-sky-700 tabular-nums">{{ number_format($item->insured_salary ?? 0, 2) }} {{ $run->currency }}</div>
-                <div class="text-slate-400">{{ __('حصة الشركة تأمينات') }}: {{ number_format($item->company_social_insurance ?? 0, 2) }}</div>
+                <div class="mt-0.5 font-semibold text-sky-700 tabular-nums">{{ number_format($item->insured_salary ?? 0, 2, '.', '') }} {{ $run->currency }}</div>
+                <div class="text-slate-400">{{ __('حصة الشركة تأمينات') }}: {{ number_format($item->company_social_insurance ?? 0, 2, '.', '') }}</div>
             </div>
             <div>
                 <span class="text-slate-400">{{ __('طريقة الصرف') }}:</span>
@@ -67,23 +67,23 @@
                 <div class="space-y-2 text-xs">
                     <div class="flex justify-between">
                         <span>{{ __('الأجر الأساسي الحقيقي') }}</span>
-                        <span class="font-semibold tabular-nums">{{ number_format($item->basic_salary, 2) }}</span>
+                        <span class="font-semibold tabular-nums">{{ number_format($item->basic_salary, 2, '.', '') }}</span>
                     </div>
                     <div class="flex justify-between">
                         <span>{{ __('إجمالي البدلات') }}</span>
-                        <span class="font-semibold tabular-nums">{{ number_format($item->allowances_total, 2) }}</span>
+                        <span class="font-semibold tabular-nums">{{ number_format($item->allowances_total, 2, '.', '') }}</span>
                     </div>
                     <div class="flex justify-between">
                         <span>{{ __('ساعات العمل الإضافي') }}</span>
-                        <span class="font-semibold tabular-nums">{{ number_format($item->overtime_amount, 2) }}</span>
+                        <span class="font-semibold tabular-nums">{{ number_format($item->overtime_amount, 2, '.', '') }}</span>
                     </div>
                     <div class="flex justify-between">
                         <span>{{ __('المكافآت والحوافز') }}</span>
-                        <span class="font-semibold tabular-nums">{{ number_format($item->bonuses_amount, 2) }}</span>
+                        <span class="font-semibold tabular-nums">{{ number_format($item->bonuses_amount, 2, '.', '') }}</span>
                     </div>
                     <div class="flex justify-between border-t border-emerald-200 pt-2 text-sm font-bold text-emerald-900">
                         <span>{{ __('إجمالي المستحقات') }}</span>
-                        <span class="tabular-nums">{{ number_format($item->gross_salary, 2) }}</span>
+                        <span class="tabular-nums">{{ number_format($item->gross_salary, 2, '.', '') }}</span>
                     </div>
                 </div>
             </div>
@@ -94,43 +94,43 @@
                 <div class="space-y-2 text-xs">
                     <div class="flex justify-between">
                         <span>{{ __('التأمينات الاجتماعية') }}</span>
-                        <span class="font-semibold tabular-nums">{{ number_format($item->social_insurance, 2) }}</span>
+                        <span class="font-semibold tabular-nums">{{ number_format($item->social_insurance, 2, '.', '') }}</span>
                     </div>
                     <div class="flex justify-between">
                         <span>{{ __('ضريبة الدخل') }}</span>
-                        <span class="font-semibold tabular-nums">{{ number_format($item->income_tax, 2) }}</span>
+                        <span class="font-semibold tabular-nums">{{ number_format($item->income_tax, 2, '.', '') }}</span>
                     </div>
                     <div class="flex justify-between">
                         <span>{{ __('خصم الغياب') }} ({{ $item->absence_days }} {{ __('يوم') }})</span>
-                        <span class="font-semibold tabular-nums">{{ number_format($item->absence_deduction, 2) }}</span>
+                        <span class="font-semibold tabular-nums">{{ number_format($item->absence_deduction, 2, '.', '') }}</span>
                     </div>
                     <div class="flex justify-between">
                         <span>{{ __('خصم التأخير') }} ({{ $item->late_minutes }} {{ __('دقيقة') }})</span>
-                        <span class="font-semibold tabular-nums">{{ number_format($item->late_deduction, 2) }}</span>
+                        <span class="font-semibold tabular-nums">{{ number_format($item->late_deduction, 2, '.', '') }}</span>
                     </div>
                     <div class="flex justify-between">
                         <span>{{ __('استقطاع السلف') }}</span>
-                        <span class="font-semibold tabular-nums">{{ number_format($item->advances_deduction, 2) }}</span>
+                        <span class="font-semibold tabular-nums">{{ number_format($item->advances_deduction, 2, '.', '') }}</span>
                     </div>
                     <div class="flex justify-between">
                         <span>{{ __('فواتير الموبيل والاتصالات') }}</span>
-                        <span class="font-semibold tabular-nums">{{ number_format($item->telecom_deduction ?? 0, 2) }}</span>
+                        <span class="font-semibold tabular-nums">{{ number_format($item->telecom_deduction ?? 0, 2, '.', '') }}</span>
                     </div>
                     <div class="flex justify-between">
                         <span>{{ __('كروت توتال والوقود') }}</span>
-                        <span class="font-semibold tabular-nums">{{ number_format($item->fuel_deduction ?? 0, 2) }}</span>
+                        <span class="font-semibold tabular-nums">{{ number_format($item->fuel_deduction ?? 0, 2, '.', '') }}</span>
                     </div>
                     <div class="flex justify-between">
                         <span>{{ __('تحاليل المعامل الطبية') }}</span>
-                        <span class="font-semibold tabular-nums">{{ number_format($item->lab_deduction ?? 0, 2) }}</span>
+                        <span class="font-semibold tabular-nums">{{ number_format($item->lab_deduction ?? 0, 2, '.', '') }}</span>
                     </div>
                     <div class="flex justify-between">
                         <span>{{ __('خصومات أخرى') }}</span>
-                        <span class="font-semibold tabular-nums">{{ number_format($item->other_deductions, 2) }}</span>
+                        <span class="font-semibold tabular-nums">{{ number_format($item->other_deductions, 2, '.', '') }}</span>
                     </div>
                     <div class="flex justify-between border-t border-rose-200 pt-2 text-sm font-bold text-rose-900">
                         <span>{{ __('إجمالي الاستقطاعات') }}</span>
-                        <span class="tabular-nums">{{ number_format($item->total_deductions, 2) }}</span>
+                        <span class="tabular-nums">{{ number_format($item->total_deductions, 2, '.', '') }}</span>
                     </div>
                 </div>
             </div>
@@ -146,7 +146,7 @@
                                 <div class="flex justify-between py-1.5">
                                     <span><span class="font-mono" dir="ltr">{{ $tb->mobile_number }}</span> ({{ __(\App\Models\HrEmployeeMobileLine::CARRIERS[$tb->carrier] ?? $tb->carrier) }})</span>
                                     <span class="font-semibold tabular-nums {{ (float) $tb->employee_deduction > 0 ? 'text-rose-700' : 'text-emerald-700' }}">
-                                        {{ (float) $tb->employee_deduction > 0 ? '-' . number_format($tb->employee_deduction, 2) : __('تتحمله الشركة') }}
+                                        {{ (float) $tb->employee_deduction > 0 ? '-' . number_format($tb->employee_deduction, 2, '.', '') : __('تتحمله الشركة') }}
                                     </span>
                                 </div>
                             @endforeach
@@ -160,9 +160,9 @@
                         <div class="divide-y divide-slate-100">
                             @foreach ($totalBills as $fb)
                                 <div class="flex justify-between py-1.5">
-                                    <span><span class="font-mono" dir="ltr">{{ $fb->mobile_number }}</span> ({{ number_format($fb->bill_amount, 2) }})</span>
+                                    <span><span class="font-mono" dir="ltr">{{ $fb->mobile_number }}</span> ({{ number_format($fb->bill_amount, 2, '.', '') }})</span>
                                     <span class="font-semibold tabular-nums {{ (float) $fb->employee_deduction > 0 ? 'text-rose-700' : 'text-emerald-700' }}">
-                                        {{ (float) $fb->employee_deduction > 0 ? '-' . number_format($fb->employee_deduction, 2) : __('تتحمله الشركة') }}
+                                        {{ (float) $fb->employee_deduction > 0 ? '-' . number_format($fb->employee_deduction, 2, '.', '') : __('تتحمله الشركة') }}
                                     </span>
                                 </div>
                             @endforeach
@@ -181,14 +181,14 @@
                                         @if ($me->partner_name) ({{ $me->partner_name }}) @endif
                                         @if ($me->reason) — {{ $me->reason }} @endif
                                         @if ($me->type === 'lab_test' && (float) ($me->company_share ?? 0) > 0)
-                                            <span class="text-[11px] text-emerald-700">({{ __('تتحمله الشركة') }}: {{ number_format($me->company_share, 2) }})</span>
+                                            <span class="text-[11px] text-emerald-700">({{ __('تتحمله الشركة') }}: {{ number_format($me->company_share, 2, '.', '') }})</span>
                                         @endif
                                     </span>
                                     @if ($me->type === 'lab_test' && (float) $me->amount <= 0 && (float) ($me->company_share ?? 0) > 0)
                                         <span class="font-semibold tabular-nums text-emerald-700">{{ __('تتحمله الشركة') }}</span>
                                     @else
                                         <span class="font-semibold tabular-nums {{ $me->type === 'bonus' ? 'text-emerald-700' : 'text-rose-700' }}">
-                                            {{ $me->type === 'bonus' ? '+' : '-' }}{{ number_format($me->amount, 2) }}
+                                            {{ $me->type === 'bonus' ? '+' : '-' }}{{ number_format($me->amount, 2, '.', '') }}
                                         </span>
                                     @endif
                                 </div>
@@ -201,7 +201,7 @@
 
         <div class="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-slate-900 px-6 py-4 text-white">
             <span class="text-sm font-semibold">{{ __('صافي الراتب المستحق للصرف') }}</span>
-            <span class="text-2xl font-bold tabular-nums" dir="ltr">{{ number_format($item->net_salary, 2) }} {{ $run->currency }}</span>
+            <span class="text-2xl font-bold tabular-nums" dir="ltr">{{ number_format($item->net_salary, 2, '.', '') }} {{ $run->currency }}</span>
         </div>
 
         @if ($item->notes)

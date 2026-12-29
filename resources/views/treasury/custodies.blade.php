@@ -179,7 +179,7 @@
                 <span>{{ __('إجمالي العُهد اللي لسه مفتوحة') }}</span>
                 <span class="rounded bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 tabular-nums">{{ $kpis['active_count'] }}</span>
             </div>
-            <div class="mt-1.5 text-xl font-bold text-rose-700 tabular-nums">{{ number_format($kpis['active_total'], 2) }}</div>
+            <div class="mt-1.5 text-xl font-bold text-rose-700 tabular-nums">{{ number_format($kpis['active_total'], 2, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
             <div class="text-xs font-medium text-slate-500">{{ __('أشخاص / جهات معاهم عُهد') }}</div>
@@ -190,7 +190,7 @@
                 <span>{{ __('إجمالي اللي اتسوّى واترد') }}</span>
                 <span class="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 tabular-nums">{{ $kpis['settled_count'] }}</span>
             </div>
-            <div class="mt-1.5 text-xl font-bold text-emerald-700 tabular-nums">{{ number_format($kpis['settled_total'], 2) }}</div>
+            <div class="mt-1.5 text-xl font-bold text-emerald-700 tabular-nums">{{ number_format($kpis['settled_total'], 2, '.', '') }}</div>
         </div>
     </div>
 
@@ -248,7 +248,7 @@
                         </div>
                         <div class="mt-3 flex items-baseline justify-between border-t border-slate-200/80 pt-2">
                             <span class="text-[11px] text-slate-500">{{ __('المتبقي عليه') }}</span>
-                            <span class="text-base font-bold text-rose-700 tabular-nums">{{ number_format($holder->remaining_balance, 2) }}</span>
+                            <span class="text-base font-bold text-rose-700 tabular-nums">{{ number_format($holder->remaining_balance, 2, '.', '') }}</span>
                         </div>
                     </div>
                 @endforeach
@@ -366,10 +366,10 @@
                                 <span class="font-bold {{ $sec->open_count > 0 ? 'text-amber-700' : 'text-slate-400' }}">{{ $sec->open_count }}</span>
                                 <span class="text-slate-400">/ {{ $sec->custodies_count }}</span>
                             </td>
-                            <td class="px-4 py-3 text-end font-semibold text-slate-800 tabular-nums">{{ number_format($sec->total_issued, 2) }}</td>
-                            <td class="px-4 py-3 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format($sec->total_settled, 2) }}</td>
+                            <td class="px-4 py-3 text-end font-semibold text-slate-800 tabular-nums">{{ number_format($sec->total_issued, 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format($sec->total_settled, 2, '.', '') }}</td>
                             <td class="px-4 py-3 text-end font-bold tabular-nums {{ $sec->remaining_balance > 0 ? 'text-rose-700' : 'text-emerald-700' }}">
-                                {{ number_format($sec->remaining_balance, 2) }}
+                                {{ number_format($sec->remaining_balance, 2, '.', '') }}
                             </td>
                             <td class="px-4 py-3 text-end">
                                 <div class="inline-flex items-center gap-1.5">
@@ -432,10 +432,10 @@
                                 <span class="font-bold {{ $row->open_count > 0 ? 'text-amber-700' : 'text-slate-400' }}">{{ $row->open_count }}</span>
                                 <span class="text-slate-400">/ {{ $row->custodies_count }}</span>
                             </td>
-                            <td class="px-4 py-3 text-end font-semibold text-slate-800 tabular-nums">{{ number_format($row->total_issued, 2) }}</td>
-                            <td class="px-4 py-3 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format($row->total_settled, 2) }}</td>
+                            <td class="px-4 py-3 text-end font-semibold text-slate-800 tabular-nums">{{ number_format($row->total_issued, 2, '.', '') }}</td>
+                            <td class="px-4 py-3 text-end font-semibold text-emerald-700 tabular-nums">{{ number_format($row->total_settled, 2, '.', '') }}</td>
                             <td class="px-4 py-3 text-end font-bold tabular-nums {{ $row->remaining_balance > 0 ? 'text-rose-700' : 'text-emerald-700' }}">
-                                {{ number_format($row->remaining_balance, 2) }}
+                                {{ number_format($row->remaining_balance, 2, '.', '') }}
                             </td>
                             <td class="px-4 py-3 text-center">
                                 @if ($row->remaining_balance > 0)
@@ -488,10 +488,10 @@
                         @php
                             $settlementsPayload = $c->settlements->map(fn ($s) => [
                                 'id'         => $s->id,
-                                'date'       => $s->settlement_date?->format('Y-m-d'),
+                                'date'       => $s->settlement_date?->format('Y/m/d'),
                                 'type'       => $s->settlement_type,
                                 'type_label' => __(\App\Models\TreasuryCustodySettlement::TYPES[$s->settlement_type] ?? $s->settlement_type),
-                                'amount'     => number_format((float) $s->amount, 2),
+                                'amount'     => number_format((float) $s->amount, 2, '.', ''),
                                 'sheet'      => $s->targetSheet?->display_title,
                                 'doc'        => $s->document_number,
                                 'desc'       => $s->description,
@@ -511,10 +511,10 @@
                                 'holder_type'     => $c->holder_type,
                                 'source_sheet_id' => $c->source_sheet_id,
                                 'source_sheet'    => $c->sourceSheet?->display_title,
-                                'issued'          => number_format((float) $c->issued_amount, 2),
-                                'settled'         => number_format($settledCombined, 2),
+                                'issued'          => number_format((float) $c->issued_amount, 2, '.', ''),
+                                'settled'         => number_format($settledCombined, 2, '.', ''),
                                 'remaining'       => round((float) $c->remaining_amount, 2),
-                                'remaining_fmt'   => number_format((float) $c->remaining_amount, 2),
+                                'remaining_fmt'   => number_format((float) $c->remaining_amount, 2, '.', ''),
                                 'action'          => route('treasury.custodies.settle', $c),
                             ];
 
@@ -525,10 +525,10 @@
                                 'sector'          => $c->sector,
                                 'sector_head'     => $c->display_sector_head_name,
                                 'sector_managers' => $c->sector_managers_text,
-                                'issued'          => number_format((float) $c->issued_amount, 2),
-                                'expenses'        => number_format((float) $c->settled_expenses_amount, 2),
-                                'returned'        => number_format((float) $c->returned_cash_amount, 2),
-                                'remaining'       => number_format((float) $c->remaining_amount, 2),
+                                'issued'          => number_format((float) $c->issued_amount, 2, '.', ''),
+                                'expenses'        => number_format((float) $c->settled_expenses_amount, 2, '.', ''),
+                                'returned'        => number_format((float) $c->returned_cash_amount, 2, '.', ''),
+                                'remaining'       => number_format((float) $c->remaining_amount, 2, '.', ''),
                                 'purpose'         => $c->purpose,
                                 'notes'           => $c->notes,
                                 'items'           => $settlementsPayload,
@@ -555,7 +555,7 @@
                                     </div>
                                 @endif
                                 <div class="mt-0.5 text-[11px] text-slate-400 tabular-nums">
-                                    <span class="font-mono">{{ $c->custody_code }}</span> · {{ $c->issued_date?->format('Y-m-d') }}
+                                    <span class="font-mono">{{ $c->custody_code }}</span> · {{ $c->issued_date?->format('Y/m/d') }}
                                 </div>
                             </td>
                             <td class="max-w-[240px] px-4 py-3">
@@ -564,17 +564,17 @@
                                     <div class="mt-0.5 truncate text-[11px] text-slate-400" title="{{ $c->purpose }}">{{ $c->purpose }}</div>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 text-end font-semibold text-slate-900 tabular-nums">{{ number_format((float) $c->issued_amount, 2) }}</td>
+                            <td class="px-4 py-3 text-end font-semibold text-slate-900 tabular-nums">{{ number_format((float) $c->issued_amount, 2, '.', '') }}</td>
                             <td class="px-4 py-3 text-end tabular-nums">
-                                <div class="font-semibold text-emerald-700">{{ number_format($settledCombined, 2) }}</div>
+                                <div class="font-semibold text-emerald-700">{{ number_format($settledCombined, 2, '.', '') }}</div>
                                 @if ((float) $c->settled_expenses_amount > 0 && (float) $c->returned_cash_amount > 0)
                                     <div class="text-[10px] text-slate-400">
-                                        {{ __('فواتير') }}: {{ number_format((float) $c->settled_expenses_amount, 2) }} · {{ __('نقدي') }}: {{ number_format((float) $c->returned_cash_amount, 2) }}
+                                        {{ __('فواتير') }}: {{ number_format((float) $c->settled_expenses_amount, 2, '.', '') }} · {{ __('نقدي') }}: {{ number_format((float) $c->returned_cash_amount, 2, '.', '') }}
                                     </div>
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-end font-bold tabular-nums {{ $c->isRejected() ? 'text-slate-400 line-through' : ((float) $c->remaining_amount > 0 ? 'text-rose-700' : 'text-emerald-700') }}">
-                                {{ number_format((float) $c->remaining_amount, 2) }}
+                                {{ number_format((float) $c->remaining_amount, 2, '.', '') }}
                             </td>
                             <td class="px-4 py-3 text-center">
                                 @if ($c->isRejected())
@@ -592,7 +592,7 @@
                                     <span class="inline-flex rounded-md bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">{{ __('لسه مفتوحة') }}</span>
                                 @endif
                                 @if (($hasAcceptance ?? false) && $c->isAccepted() && $c->accepted_at)
-                                    <div class="mt-0.5 text-[10px] text-emerald-700/80" title="{{ $c->acceptedBy?->name }} — {{ $c->accepted_at->format('Y-m-d H:i') }}">✓ {{ __('مستلمة') }}</div>
+                                    <div class="mt-0.5 text-[10px] text-emerald-700/80" title="{{ $c->acceptedBy?->name }} — {{ $c->accepted_at->format('Y/m/d H:i') }}">✓ {{ __('مستلمة') }}</div>
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-end">

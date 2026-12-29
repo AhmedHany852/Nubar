@@ -72,15 +72,15 @@
                 <dl class="space-y-2.5 text-xs">
                     <div class="flex justify-between">
                         <dt class="text-slate-400">{{ __('قيمة الصفقة') }}</dt>
-                        <dd class="text-base font-bold text-slate-900 tabular-nums">{{ number_format($deal->amount, 2) }} {{ $deal->currency }}</dd>
+                        <dd class="text-base font-bold text-slate-900 tabular-nums">{{ number_format($deal->amount, 2, '.', '') }} {{ $deal->currency }}</dd>
                     </div>
                     <div class="flex justify-between">
                         <dt class="text-slate-400">{{ __('القيمة الموزونة') }}</dt>
-                        <dd class="font-bold text-indigo-700 tabular-nums">{{ number_format($deal->weighted_amount, 2) }} {{ $deal->currency }}</dd>
+                        <dd class="font-bold text-indigo-700 tabular-nums">{{ number_format($deal->weighted_amount, 2, '.', '') }} {{ $deal->currency }}</dd>
                     </div>
                     <div class="flex justify-between">
                         <dt class="text-slate-400">{{ __('تاريخ الإغلاق المتوقع') }}</dt>
-                        <dd class="font-mono" dir="ltr">{{ $deal->expected_close_date?->format('Y-m-d') ?? '—' }}</dd>
+                        <dd class="font-mono" dir="ltr">{{ $deal->expected_close_date?->format('Y/m/d') ?? '—' }}</dd>
                     </div>
                     <div class="flex justify-between">
                         <dt class="text-slate-400">{{ __('الأولوية') }}</dt>
@@ -102,7 +102,7 @@
                     @forelse ($deal->quotes as $qt)
                         <div class="flex items-center justify-between py-2.5">
                             <a href="{{ route('crm.quotes.show', $qt) }}" class="font-mono font-bold text-brand hover:underline">{{ $qt->quote_number }}</a>
-                            <span class="font-bold tabular-nums">{{ number_format($qt->total_amount, 2) }}</span>
+                            <span class="font-bold tabular-nums">{{ number_format($qt->total_amount, 2, '.', '') }}</span>
                         </div>
                     @empty
                         <p class="py-4 text-center text-slate-400">{{ __('لا توجد عروض أسعار مرتبطة') }}</p>
@@ -146,7 +146,7 @@
                                     <div class="mt-1 text-emerald-700">{{ $act->outcome }}</div>
                                 @endif
                                 <div class="mt-0.5 text-[11px] text-slate-400" dir="ltr">
-                                    {{ $act->due_at?->format('Y-m-d H:i') }} · {{ $act->assignee?->name }}
+                                    {{ $act->due_at?->format('Y/m/d H:i') }} · {{ $act->assignee?->name }}
                                 </div>
                             </div>
                             @if ($act->status === 'planned')

@@ -44,11 +44,11 @@
     <div class="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('إجمالي الصفقات الفائزة (LTV)') }}</div>
-            <div class="mt-1.5 text-2xl font-bold text-emerald-700 tabular-nums">{{ number_format($wonTotal, 2) }}</div>
+            <div class="mt-1.5 text-2xl font-bold text-emerald-700 tabular-nums">{{ number_format($wonTotal, 2, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('صفقات مفتوحة حالياً') }}</div>
-            <div class="mt-1.5 text-2xl font-bold text-sky-700 tabular-nums">{{ number_format($openTotal, 2) }}</div>
+            <div class="mt-1.5 text-2xl font-bold text-sky-700 tabular-nums">{{ number_format($openTotal, 2, '.', '') }}</div>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('جهات الاتصال') }}</div>
@@ -73,7 +73,7 @@
                     <div class="flex justify-between"><dt class="text-slate-400">{{ __('الموبايل') }}</dt><dd class="font-mono font-semibold" dir="ltr">{{ $account->mobile ?: ($account->phone ?: '—') }}</dd></div>
                     <div class="flex justify-between"><dt class="text-slate-400">{{ __('البريد') }}</dt><dd class="font-mono" dir="ltr">{{ $account->email ?: '—' }}</dd></div>
                     <div class="flex justify-between"><dt class="text-slate-400">{{ __('الرقم الضريبي') }}</dt><dd class="font-mono" dir="ltr">{{ $account->tax_number ?: '—' }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-400">{{ __('الحد الائتماني') }}</dt><dd class="font-semibold tabular-nums">{{ number_format($account->credit_limit, 2) }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-400">{{ __('الحد الائتماني') }}</dt><dd class="font-semibold tabular-nums">{{ number_format($account->credit_limit, 2, '.', '') }}</dd></div>
                     <div class="flex justify-between"><dt class="text-slate-400">{{ __('العنوان') }}</dt><dd>{{ $account->address ?: '—' }}</dd></div>
                 </dl>
                 @if ($account->notes)
@@ -126,8 +126,8 @@
                                 <div class="text-[11px] text-slate-400">{{ $d->code }} · {{ $d->stage?->display_name }} ({{ $d->probability }}%)</div>
                             </div>
                             <div class="text-end tabular-nums">
-                                <div class="font-bold text-slate-900">{{ number_format($d->amount, 2) }} {{ $d->currency }}</div>
-                                <div class="text-[10px] text-slate-400">{{ $d->expected_close_date?->format('Y-m-d') ?? '—' }}</div>
+                                <div class="font-bold text-slate-900">{{ number_format($d->amount, 2, '.', '') }} {{ $d->currency }}</div>
+                                <div class="text-[10px] text-slate-400">{{ $d->expected_close_date?->format('Y/m/d') ?? '—' }}</div>
                             </div>
                         </div>
                     @empty
@@ -145,7 +145,7 @@
                                 <a href="{{ route('crm.quotes.show', $qt) }}" class="font-mono font-bold text-brand hover:underline">{{ $qt->quote_number }}</a>
                                 <span class="ms-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px]">{{ __(\App\Models\CrmQuote::STATUSES[$qt->status] ?? $qt->status) }}</span>
                             </div>
-                            <span class="font-bold tabular-nums">{{ number_format($qt->total_amount, 2) }} {{ $qt->currency }}</span>
+                            <span class="font-bold tabular-nums">{{ number_format($qt->total_amount, 2, '.', '') }} {{ $qt->currency }}</span>
                         </div>
                     @empty
                         <p class="py-4 text-center text-slate-400">{{ __('لا توجد عروض أسعار') }}</p>
@@ -178,7 +178,7 @@
                                     <span class="ms-1 text-emerald-700">· {{ $act->outcome }}</span>
                                 @endif
                             </div>
-                            <span class="text-[11px] text-slate-400" dir="ltr">{{ $act->due_at?->format('Y-m-d H:i') }}</span>
+                            <span class="text-[11px] text-slate-400" dir="ltr">{{ $act->due_at?->format('Y/m/d H:i') }}</span>
                         </div>
                     @empty
                         <p class="py-4 text-center text-slate-400">{{ __('لا توجد أنشطة مسجلة بعد') }}</p>

@@ -81,7 +81,7 @@
                             @if ($act->deal) 💼 {{ $act->deal->title }} · @endif
                             @if ($act->lead) 🎯 {{ $act->lead->name }} · @endif
                             👤 {{ $act->assignee?->name ?? '—' }} ·
-                            <span dir="ltr">{{ $act->due_at?->format('Y-m-d H:i') }}</span>
+                            <span dir="ltr">{{ $act->due_at?->format('Y/m/d H:i') }}</span>
                         </div>
                         @if ($act->outcome)
                             <div class="mt-1 text-[11px] font-medium text-emerald-700">{{ __('النتيجة') }}: {{ $act->outcome }}</div>

@@ -46,7 +46,7 @@
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs text-slate-500">{{ __('إضافي الشهر (ساعة)') }}</div>
-            <div class="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($summary['overtime'], 1) }}</div>
+            <div class="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($summary['overtime'], 1, '.', '') }}</div>
         </div>
     </div>
 

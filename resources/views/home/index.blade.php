@@ -17,7 +17,7 @@
                     <span class="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
                         {{ $user->roleLabel() }}
                     </span>
-                    <span class="text-xs text-slate-400 tabular-nums" dir="ltr">{{ now()->format('Y-m-d') }}</span>
+                    <span class="text-xs text-slate-400 tabular-nums" dir="ltr">{{ now()->format('Y/m/d') }}</span>
                 </div>
                 <h1 class="mt-2 text-2xl font-bold text-slate-900">
                     {{ $greeting }}، {{ $user->name }} 👋
@@ -89,10 +89,10 @@
                     <span class="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700" dir="ltr">{{ $currency }}</span>
                 </div>
                 <div class="mt-3 text-2xl font-bold tabular-nums {{ $treasuryOverview['current_balance'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}">
-                    {{ number_format($treasuryOverview['current_balance'], 2) }}
+                    {{ number_format($treasuryOverview['current_balance'], 2, '.', '') }}
                 </div>
                 <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
-                    <span>{{ __('الدفاتر') }}: {{ $treasuryOverview['sheets_count'] }} · {{ __('القيود') }}: {{ number_format($treasuryOverview['entries_count']) }}</span>
+                    <span>{{ __('الدفاتر') }}: {{ $treasuryOverview['sheets_count'] }} · {{ __('القيود') }}: {{ number_format($treasuryOverview['entries_count'], 0, '.', '') }}</span>
                     <span class="font-semibold text-brand group-hover:underline">{{ __('التفاصيل') }}</span>
                 </div>
             </a>
@@ -104,8 +104,8 @@
                     <span>📒</span>
                 </div>
                 <div class="mt-3 flex items-baseline gap-3 tabular-nums">
-                    <span class="text-lg font-bold text-emerald-700">+{{ number_format($treasuryOverview['month_in'], 0) }}</span>
-                    <span class="text-sm font-semibold text-rose-600">-{{ number_format($treasuryOverview['month_out'], 0) }}</span>
+                    <span class="text-lg font-bold text-emerald-700">+{{ number_format($treasuryOverview['month_in'], 0, '.', '') }}</span>
+                    <span class="text-sm font-semibold text-rose-600">-{{ number_format($treasuryOverview['month_out'], 0, '.', '') }}</span>
                 </div>
                 <div class="mt-2 text-[11px] text-slate-400">
                     {{ __('الوارد والصادر خلال الشهر الحالي') }}
@@ -119,9 +119,9 @@
                 <span>{{ __('الأرشيف والملفات') }}</span>
                 <span>📁</span>
             </div>
-            <div class="mt-3 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($filesCount) }}</div>
+            <div class="mt-3 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($filesCount, 0, '.', '') }}</div>
             <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
-                <span>{{ number_format($foldersCount) }} {{ __('فولدر') }} · {{ $storageHuman }}</span>
+                <span>{{ number_format($foldersCount, 0, '.', '') }} {{ __('فولدر') }} · {{ $storageHuman }}</span>
                 <span class="font-semibold text-brand group-hover:underline">{{ __('الإحصائيات') }}</span>
             </div>
         </a>
@@ -134,7 +134,7 @@
                     <span class="rounded-lg bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700" dir="ltr">{{ $hrOverview['currency'] }}</span>
                 </div>
                 <div class="mt-3 text-2xl font-bold text-slate-900 tabular-nums" dir="ltr">
-                    {{ number_format($hrOverview['monthly_payroll'], 2) }}
+                    {{ number_format($hrOverview['monthly_payroll'], 2, '.', '') }}
                 </div>
                 <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
                     <span>{{ $hrOverview['active_count'] }} {{ __('موظف نشط') }} · {{ $hrOverview['pending_leaves'] }} {{ __('إجازة معلقة') }}</span>
@@ -151,7 +151,7 @@
                     <span class="rounded-lg bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700" dir="ltr">{{ $crmOverview['currency'] }}</span>
                 </div>
                 <div class="mt-3 text-2xl font-bold text-slate-900 tabular-nums" dir="ltr">
-                    {{ number_format($crmOverview['open_pipeline'], 0) }}
+                    {{ number_format($crmOverview['open_pipeline'], 0, '.', '') }}
                 </div>
                 <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
                     <span>{{ $crmOverview['accounts_count'] }} {{ __('عميل') }} · {{ $crmOverview['leads_count'] }} Leads</span>
@@ -168,7 +168,7 @@
                     <span class="rounded-lg bg-cyan-50 px-2 py-0.5 text-[11px] font-bold text-cyan-700" dir="ltr">{{ $importsOverview['local_currency'] }}</span>
                 </div>
                 <div class="mt-3 text-2xl font-bold text-slate-900 tabular-nums" dir="ltr">
-                    {{ number_format($importsOverview['total_landed_local'], 0) }}
+                    {{ number_format($importsOverview['total_landed_local'], 0, '.', '') }}
                 </div>
                 <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
                     <span>{{ $importsOverview['active_count'] }} {{ __('شحنة جارية') }} · {{ $importsOverview['clearance_count'] }} {{ __('تخليص') }}</span>
@@ -187,7 +187,7 @@
                     </span>
                 </div>
                 <div class="mt-3 text-2xl font-bold text-slate-900 tabular-nums">
-                    {{ number_format($tasksOverview['open_count']) }}
+                    {{ number_format($tasksOverview['open_count'], 0, '.', '') }}
                 </div>
                 <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
                     <span>{{ __('مهامي') }}: {{ $tasksOverview['my_open_count'] }} · {{ __('متابعة') }}: {{ $tasksOverview['followup_due'] }}</span>
@@ -203,7 +203,7 @@
                     <span>{{ __('المستخدمون والإدارة') }}</span>
                     <span>👥</span>
                 </div>
-                <div class="mt-3 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($adminOverview['active_users']) }} <span class="text-sm font-medium text-slate-400">/ {{ number_format($adminOverview['users']) }}</span></div>
+                <div class="mt-3 text-2xl font-bold text-slate-900 tabular-nums">{{ number_format($adminOverview['active_users'], 0, '.', '') }} <span class="text-sm font-medium text-slate-400">/ {{ number_format($adminOverview['users'], 0, '.', '') }}</span></div>
                 <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
                     <span>{{ $adminOverview['groups'] }} {{ __('مجموعات') }} · {{ $adminOverview['trashed'] }} {{ __('محذوف') }}</span>
                     <span class="font-semibold text-brand group-hover:underline">{{ __('لوحة الإدارة') }}</span>
@@ -277,7 +277,7 @@
                             </div>
                         </div>
                         <span class="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 tabular-nums" dir="ltr">
-                            {{ number_format($treasuryOverview['current_balance'], 2) }} {{ $currency }}
+                            {{ number_format($treasuryOverview['current_balance'], 2, '.', '') }} {{ $currency }}
                         </span>
                     </div>
                     <p class="mt-3 text-xs leading-5 text-slate-500">
@@ -320,7 +320,7 @@
                             </div>
                         </div>
                         <span class="rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700 tabular-nums" dir="ltr">
-                            {{ number_format($hrOverview['monthly_payroll'], 2) }} {{ $hrOverview['currency'] }}
+                            {{ number_format($hrOverview['monthly_payroll'], 2, '.', '') }} {{ $hrOverview['currency'] }}
                         </span>
                     </div>
                     <p class="mt-3 text-xs leading-5 text-slate-500">
@@ -363,7 +363,7 @@
                             </div>
                         </div>
                         <span class="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 tabular-nums" dir="ltr">
-                            {{ number_format($crmOverview['open_pipeline'], 0) }} {{ $crmOverview['currency'] }}
+                            {{ number_format($crmOverview['open_pipeline'], 0, '.', '') }} {{ $crmOverview['currency'] }}
                         </span>
                     </div>
                     <p class="mt-3 text-xs leading-5 text-slate-500">
@@ -406,7 +406,7 @@
                             </div>
                         </div>
                         <span class="rounded-lg bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-700 tabular-nums" dir="ltr">
-                            {{ number_format($importsOverview['total_landed_local'], 0) }} {{ $importsOverview['local_currency'] }}
+                            {{ number_format($importsOverview['total_landed_local'], 0, '.', '') }} {{ $importsOverview['local_currency'] }}
                         </span>
                     </div>
                     <p class="mt-3 text-xs leading-5 text-slate-500">
@@ -601,7 +601,7 @@
                                 </div>
                                 <div class="text-end tabular-nums">
                                     <div class="font-bold {{ $row['balance'] >= 0 ? 'text-slate-900' : 'text-rose-700' }}" dir="ltr">
-                                        {{ number_format($row['balance'], 2) }} {{ $row['sheet']->currency }}
+                                        {{ number_format($row['balance'], 2, '.', '') }} {{ $row['sheet']->currency }}
                                     </div>
                                 </div>
                             </a>
@@ -623,13 +623,13 @@
                                     <div class="truncate font-semibold text-slate-800">
                                         {{ $line->accountOption?->display_label ?: ($line->account_name_label ?: __('قيد خزنة')) }}
                                     </div>
-                                    <div class="text-[11px] text-slate-400">{{ $line->entry_date?->format('Y-m-d') }} · {{ $line->sheet?->display_title }}</div>
+                                    <div class="text-[11px] text-slate-400">{{ $line->entry_date?->format('Y/m/d') }} · {{ $line->sheet?->display_title }}</div>
                                 </div>
                                 <div class="text-end tabular-nums">
                                     @if ((float) $line->incoming_amount > 0)
-                                        <span class="font-bold text-emerald-700">+{{ number_format($line->incoming_amount, 2) }}</span>
+                                        <span class="font-bold text-emerald-700">+{{ number_format($line->incoming_amount, 2, '.', '') }}</span>
                                     @elseif ((float) $line->outgoing_amount > 0)
-                                        <span class="font-bold text-rose-700">-{{ number_format($line->outgoing_amount, 2) }}</span>
+                                        <span class="font-bold text-rose-700">-{{ number_format($line->outgoing_amount, 2, '.', '') }}</span>
                                     @else
                                         <span class="text-slate-400">0.00</span>
                                     @endif
